@@ -9,6 +9,7 @@ import {
   doc, getDoc, updateDoc, serverTimestamp, collection, getDocs, query, where
 } from 'https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js';
 import { eraseResponse } from './consentStore.js';
+import { applyEdits } from './edits.js';
 
 import { resolveAccess, fetchMySurveys } from './access.js';
 
@@ -120,11 +121,16 @@ function actions(req, node) {
     search.disabled = true; msg.textContent = 'Buscando…';
     try {
       const snap = await getDocs(collection(db, `responses/${req.surveyId}/entries`));
+      // A corrected e-mail counts as well as the one originally recorded.
+      const edits = new Map();
+      try { (await getDocs(collection(db, `responses/${req.surveyId}/edits`))).forEach(d => edits.set(d.id, d.data())); }
+      catch (e) { console.warn('sin correcciones', e); }
       const wanted = String(req.email || '').trim().toLowerCase();
       const hits = snap.docs.filter(d => {
         const data = d.data();
         if (data.withdrawn === true) return false;
-        return Object.values(data.answers || {}).some(v => typeof v === 'string' && v.trim().toLowerCase() === wanted);
+        const values = [...Object.values(data.answers || {}), ...Object.values(applyEdits(data.answers, edits.get(d.id)).answers)];
+        return values.some(v => typeof v === 'string' && v.trim().toLowerCase() === wanted);
       });
       msg.textContent = hits.length
         ? `${hits.length} respuesta(s) contienen ese correo.`

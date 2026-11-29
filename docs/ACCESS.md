@@ -6,7 +6,7 @@
 |---|---|---|
 | **Super admin** | `hermanelgueta@gmail.com`, `herman.elgueta@umag.cl` (lista fija en `firestore.rules` → `isAdmin()` y `js/access.js`) | Todo: todas las encuestas, la paradata, `super.html`, permisos de cuentas, borrar encuestas. |
 | **Staff** | Cuenta de Google verificada `@umag.cl`, o una dirección con excepción (`access/<email>.exempt`) | Crear encuestas (queda como *responsable*), editar las suyas, ver las **respuestas** de las suyas y de las que le compartieron, dar acceso a colegas `@umag.cl`. |
-| **Colega** | Documento `collab/<surveyId>__<email>` con rol `viewer` (ve respuestas) o `editor` (además edita la encuesta) | Solo esa encuesta. |
+| **Colega** | Documento `collab/<surveyId>__<email>` con rol `viewer` (ve respuestas) o `editor` (además edita la encuesta y corrige respuestas, `docs/EDITOR.md`) | Solo esa encuesta. |
 | **Visor heredado** | `surveys/<id>.adminEmails` | Ve respuestas de esa encuesta. Solo la administración edita esta lista. |
 | Cualquier otra cuenta | — | Nada, salvo responder encuestas publicadas. |
 

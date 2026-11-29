@@ -23,6 +23,7 @@ discutir con asesoría jurídica y el comité de ética; no es asesoría legal.
 | Categoría | Datos | Dónde | Activación |
 |---|---|---|---|
 | Respuestas | ítems, tareas cognitivas, audio | `entries/`, `audio/` | siempre (el estudio) |
+| Correcciones | valor anterior y nuevo, quién, cuándo y por qué (`docs/EDITOR.md`) | `edits/` | al corregir en `editor.html` |
 | Paradata de uso | tiempos, retrocesos, cambios de respuesta, cambios de pestaña | `paradata/` | siempre |
 | Interacción | toques fuera de botones, entrada a ítems, rotación | `paradata.events` | `settings.paradata` (por defecto sí) |
 | Dispositivo | UA, pantalla, idioma, zona horaria, conexión, hardware | `paradata` | `settings.collect.deviceInfo` (por defecto sí) |

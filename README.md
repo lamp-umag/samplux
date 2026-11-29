@@ -30,6 +30,7 @@ applications: write to lamp@umag.cl so we can give the go-ahead and check servic
 | `encuestador-lab.html` | Interviewers / team | Lab to tune the look of interviewer mode and download a preferences zip. |
 | `retirar.html` | Participants | Withdraw consent with the code from the receipt. |
 | `builder.html` | Staff | Create, edit and publish surveys. |
+| `editor.html` | Staff | Correct recorded responses by folio; originals are kept and corrections are marked. |
 | `admin.html` | Staff | Responses, case review, exports (paradata only with permission). |
 | `super.html`, `retiros.html`, `viewer.html` | Administration | Oversight of all surveys and permissions, withdrawal requests, replay. |
 
@@ -37,6 +38,7 @@ applications: write to lamp@umag.cl so we can give the go-ahead and check servic
 
 - [`docs/ACCESS.md`](docs/ACCESS.md) — who can do what (staff, collaborators, paradata permission) and security notes.
 - [`docs/EDITING-LIVE-SURVEYS.md`](docs/EDITING-LIVE-SURVEYS.md) — what editing or deleting a live survey does to its data.
+- [`docs/EDITOR.md`](docs/EDITOR.md) — response editor: append-only corrections, rules, export columns.
 - [`docs/CONSENT.md`](docs/CONSENT.md) — consent registry and withdrawal with a receipt code.
 - [`docs/ENCUESTADOR.md`](docs/ENCUESTADOR.md) — interviewer mode and how to test locally.
 - [`docs/ANDROID-LAB.md`](docs/ANDROID-LAB.md) — Android Lab & Field app (C++17 NDK 120Hz tasks, 400Hz IMU biomechanics & handoff verification, Oboe dBA probe, SQLite Data Mule `.zip`, tablet mode) + direct `.apk` download.

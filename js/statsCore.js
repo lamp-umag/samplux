@@ -9,6 +9,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js';
 
 import { stripParadata } from './paradata.js';
+import { withEdits } from './edits.js';
 
 const EXPORT_META_ROOT = 'response_export_meta';
 
@@ -110,6 +111,9 @@ async function resolveSurveyExtends(raw) {
 // (so the stats code keeps reading data.totalTime, data.deviceInfo…). Without the flag —
 // or when Firestore refuses it because the account lacks the permission — paradata fields
 // are removed, including the inline ones that responses stored before the split still carry.
+// Corrections (editor.html) are applied: `answers` are the corrected ones and corrected
+// responses carry `originalAnswers` + `editInfo` (js/edits.js). `docs.editsAvailable` is false
+// when they could not be read — pages must say so, because then `answers` are the originals.
 export async function fetchResponses(surveyId, { paradata = false } = {}) {
   const colRef = collection(db, `responses/${surveyId}/entries`);
   const snap = await getDocs(colRef);
@@ -123,6 +127,14 @@ export async function fetchResponses(surveyId, { paradata = false } = {}) {
       extra = null;
     }
   }
+  let edits = null;
+  try {
+    edits = new Map();
+    (await getDocs(collection(db, `responses/${surveyId}/edits`))).forEach(d => edits.set(d.id, d.data()));
+  } catch (e) {
+    console.warn('No se pudieron leer las correcciones de', surveyId, e && e.code);
+    edits = null;
+  }
   const docs = [];
   let withdrawn = 0;
   // Responses whose consent was withdrawn are blank stubs (see docs/CONSENT.md): they
@@ -130,11 +142,14 @@ export async function fetchResponses(surveyId, { paradata = false } = {}) {
   snap.forEach(d => {
     let data = d.data();
     if (data && data.withdrawn === true) { withdrawn += 1; return; }
+    const original = data.answers;
     data = extra ? { ...data, ...(extra.get(d.id) || {}) } : stripParadata(data);
+    data = withEdits(data, original, edits && edits.get(d.id));
     docs.push({ id: d.id, data });
   });
   docs.withdrawnCount = withdrawn;
   docs.paradataAvailable = !!extra;
+  docs.editsAvailable = !!edits;
   return docs;
 }
 
@@ -344,6 +359,9 @@ export function rankingSize(survey, item) {
   return Math.max(1, Math.min(k, n || k));
 }
 
+// Was this value corrected after it was recorded (js/edits.js)?
+export const isCorrected = (data, itemId) => !!(data && data.editInfo && data.editInfo.items.includes(itemId));
+
 // Non-empty free-text answers for one item id, newest first.
 export function textEntries(responses, itemId) {
   const out = [];
@@ -352,7 +370,7 @@ export function textEntries(responses, itemId) {
     if (v == null) continue;
     const text = String(v).trim();
     if (!text) continue;
-    out.push({ id: r.data?.__rawId || r.id, text, ms: getCreatedAtMs(r.data), data: r.data });
+    out.push({ id: r.data?.__rawId || r.id, text, ms: getCreatedAtMs(r.data), data: r.data, edited: isCorrected(r.data, itemId) });
   }
   return out.sort((a, b) => b.ms - a.ms);
 }

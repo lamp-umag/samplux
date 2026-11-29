@@ -15,6 +15,8 @@ rules_version = '2';
 //   a hardcoded id list — new surveys work the moment they're published, no
 //   rules redeploy needed.
 // - responses/<surveyId>/audio/<responseId>__<itemId>: voice answers (Bytes), see below.
+// - responses/<surveyId>/edits/<responseId>: corrections to a response (editor.html,
+//   docs/EDITOR.md). The response itself is never touched; corrections are append-only.
 // - consents/<consentId>: one consent record per response of a survey with
 //   settings.consent (js/consent.js, docs/CONSENT.md). consentId is a hash of a
 //   hash of the participant's withdrawal code, so only the code holder can find
@@ -96,6 +98,13 @@ service cloud.firestore {
     // Reads the answers of a survey: owner, collaborators, legacy viewers, super admins.
     function isSurveyStaff(surveyId) {
       return isAdmin() || isOwner(surveyId) || isCollab(surveyId) || isSurveyAdmin(surveyId);
+    }
+
+    // Corrects recorded responses (editor.html): owner, editor collaborators, super admins.
+    // Viewers (collab 'viewer', legacy adminEmails) read but never correct.
+    function canCorrect(surveyId) {
+      return isAdmin() || isOwner(surveyId) ||
+        (isCollab(surveyId) && get(collabPath(surveyId)).data.role == 'editor');
     }
 
     function surveyIsPublished(surveyId) {
@@ -256,6 +265,55 @@ service cloud.firestore {
         consentWithdrawn(
           get(/databases/$(database)/documents/responses/$(surveyId)/entries/$(resource.data.responseId))
             .data.get('consentId', null));
+    }
+
+    // Corrections (js/edits.js): one append-only document per corrected response. Every save
+    // adds exactly one entry e<n> signed by its author and stamped with the server time;
+    // earlier ones can neither change nor disappear. The original answers stay in entries/.
+    // Deleted only when the response is erased (withdrawn consent) or the survey is purged.
+    match /responses/{surveyId}/edits/{responseId} {
+      function entry() {
+        return get(/databases/$(database)/documents/responses/$(surveyId)/entries/$(responseId)).data;
+      }
+      // There is a response to correct, and it was not (and is not being) withdrawn.
+      function entryOpen() {
+        return entry().get('withdrawn', false) == false &&
+          !consentWithdrawn(entry().get('consentId', null));
+      }
+      function consentItem() {
+        return surveyData(surveyId).get('settings', {}).get('consent', {}).get('itemId', '');
+      }
+      function validEdit(e) {
+        return e.keys().hasOnly(['by', 'at', 'reason', 'note', 'changes', 'surveyRevision']) &&
+          e.by == emailLc() && e.at == request.time &&
+          e.reason in ['error_clic', 'error_digitacion', 'dato_faltante', 'folio', 'aclaracion', 'otro'] &&
+          e.note is string && e.note.size() <= 500 &&
+          (e.reason != 'otro' || e.note.size() > 0) &&
+          e.changes is map && e.changes.size() > 0 && e.changes.size() <= 400 &&
+          !e.changes.keys().hasAny([consentItem()]);          // consent is not data to be corrected
+      }
+      function validDoc() {
+        return request.resource.data.keys().hasOnly(['surveyId', 'responseId', 'n', 'updatedAt', 'edits']) &&
+          request.resource.data.surveyId == surveyId &&
+          request.resource.data.responseId == responseId &&
+          request.resource.data.n is int && request.resource.data.n <= 200 &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.edits is map;
+      }
+      allow read: if isSurveyStaff(surveyId);
+      allow create: if canCorrect(surveyId) && validDoc() && entryOpen() &&
+        request.resource.data.n == 1 &&
+        request.resource.data.edits.keys().hasOnly(['e1']) &&
+        validEdit(request.resource.data.edits['e1']);
+      allow update: if canCorrect(surveyId) && validDoc() && entryOpen() &&
+        request.resource.data.n == resource.data.n + 1 &&
+        request.resource.data.edits.diff(resource.data.edits).affectedKeys()
+          .hasOnly(['e' + string(request.resource.data.n)]) &&
+        request.resource.data.edits.diff(resource.data.edits).addedKeys().size() == 1 &&
+        validEdit(request.resource.data.edits['e' + string(request.resource.data.n)]);
+      allow delete: if isAdmin() ||
+        consentWithdrawn(entry().get('consentId', null)) ||
+        (isSurveyStaff(surveyId) && entry().get('withdrawn', false) == true);
     }
 
     // Consent registry. Readable one document at a time by whoever knows its id

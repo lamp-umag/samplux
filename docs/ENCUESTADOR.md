@@ -9,6 +9,7 @@ Para aplicar una encuesta cara a cara en tablet o computador. Usa el mismo motor
   encuestada y se ocultan después a quien encuesta.
 - **Sin conexión**: la app se guarda en el dispositivo (service worker `sw.js`) y cada caso se guarda primero
   en IndexedDB (`js/outbox.js`); se sube al volver internet. "Respaldo (.json)" exporta lo pendiente.
+- **Errores**: un caso ya subido se corrige en `editor.html` por su folio, sin perder lo registrado (`docs/EDITOR.md`).
 - **Datos**: cada respuesta lleva `interviewer` (código, lugar, sesión, n.º de caso, vista, saltos, ítems en
   traspaso) en su paradata → columnas `interviewer_*` del CSV; `null`/0 si fue autoadministrada.
 - **Tarjetas**: *compactas* (título de las vecinas) o *superpuestas* (las vecinas son tarjetas completas, con sus

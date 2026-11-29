@@ -159,6 +159,7 @@
       .var-section { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; margin: 26px 0 2px; padding-top: 12px; border-top: 2px solid var(--foreground); }
       .var-section + .var-block { border-top: 0; }
       .tag-cond { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; border: 1px dashed var(--border-strong); border-radius: 999px; padding: 1px 7px; margin-left: 4px; color: var(--muted); }
+      .edit-mark { display: inline-block; font-size: 10px; font-weight: 700; border: 1.5px dashed #000; border-radius: 999px; padding: 1px 7px; white-space: nowrap; color: #000; background: #fff; cursor: help; }
       .tx { margin-top: 6px; }
       .tx-followup { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
       .tx-label { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
@@ -212,6 +213,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <div id="userChip" class="chip hidden" title="Cerrar sesión"><span class="status-dot" id="userStatusDot"></span><span id="userEmail"></span></div>
+        <a class="nav-link" href="editor.html">editor</a>
         <a class="nav-link" href="builder.html">constructor</a>
         <a class="nav-link" href="super.html" data-global-only>super</a>
         <a class="nav-link" href="viewer.html" data-global-only>replay</a>
@@ -249,9 +251,13 @@
             <label class="small row" style="gap:6px;">
               <input type="checkbox" id="includeDuplicates" /> incluir duplicados
             </label>
+            <label class="small row" style="gap:6px;" title="Muestra y exporta lo que se registró, sin las correcciones hechas en el editor">
+              <input type="checkbox" id="useOriginals" /> usar respuestas originales (sin correcciones)
+            </label>
           </div>
           <div class="kpis mt-16" id="kpis"></div>
           <p class="small mt-8" id="validExplain"></p>
+          <p class="small danger mt-8 hidden" id="editsNotice">⚠ No se pudieron leer las correcciones de esta encuesta: lo que se ve y se exporta ahora son las respuestas originales, sin marcas de edición.</p>
         </section>
 
         <div class="tabs" id="tabs">
@@ -301,6 +307,7 @@
             <div class="dl-row">
               <button id="dlCsvBtn" class="btn btn-primary btn-sm">⬇ Descargar CSV completo</button>
               <button id="dlMetaBtn" class="btn btn-outline btn-sm">⬇ metadata.txt (codebook)</button>
+              <button id="dlEditsBtn" class="btn btn-outline btn-sm" disabled>⬇ CSV correcciones (bitácora)</button>
               <button id="dlDeviceBtn" class="btn btn-outline btn-sm">⬇ CSV dispositivos (info técnica)</button>
               <button id="dlJsonBtn" class="btn btn-outline btn-sm">⬇ JSON crudo (paradata completa)</button>
             </div>
@@ -308,7 +315,9 @@
               exclusión/duplicado, respuestas (incluidos los textos «Otro, ¿cuál?» y una columna por lugar en los
               rankings) y tiempo por ítem. Respeta los filtros "incluir excluidas" / "incluir duplicados" de arriba.
               El codebook describe cada columna. El JSON crudo trae todas las entradas sin filtrar, con toda la
-              paradata (orden de presentación, eventos de cambio, navegador…).</p>
+              paradata (orden de presentación, eventos de cambio, navegador…). Las respuestas editadas van marcadas
+              (<code>is_edited</code>, <code>edited_items</code>…) y con sus valores corregidos, salvo que marques «usar respuestas
+              originales»; la bitácora de correcciones trae cada cambio: antes, después, quién, cuándo y por qué.</p>
           </section>
         </div>
 
@@ -338,6 +347,14 @@
                   <option value="high">Duplicado HIGH</option>
                   <option value="medium">Duplicado MEDIUM</option>
                   <option value="low">Sin señal fuerte</option>
+                </select>
+              </label>
+              <label class="small w-compact">
+                Filtro edición
+                <select id="editFilterSelect" class="select" style="display:block;width:100%;margin-top:4px;">
+                  <option value="all">Todas</option>
+                  <option value="edited">✎ Solo editadas</option>
+                  <option value="unedited">Sin ediciones</option>
                 </select>
               </label>
               <button id="refreshCasesBtn" class="btn btn-outline btn-sm">Recargar casos</button>

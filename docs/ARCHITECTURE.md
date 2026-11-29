@@ -206,6 +206,8 @@ redirects there, `?survey=<id>` preselects a survey). Tabs:
   timeline, downloads: tidy CSV (follow-up texts as their own columns,
   rankings split into `<id>_1…<id>_k`, cognitive-task metrics), `metadata.txt`
   codebook, and a raw JSON dump with the full paradata.
+- Corrections (`editor.html`, `docs/EDITOR.md`) are applied in `fetchResponses()`: `answers` are the corrected
+  values, with `originalAnswers` + `editInfo` on corrected responses.
 - **Casos** — exclusion flags + duplicate detection (same algorithm as
   perseg/pausa).
 - **Ítems** — sortable per-item timing; hover/tap an item id for its question.

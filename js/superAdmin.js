@@ -52,6 +52,7 @@ async function loadAll() {
     try {
       const col = collection(db, `responses/${s.id}/entries`);
       s.count = (await getCountFromServer(col)).data().count;
+      s.edited = await getCountFromServer(collection(db, `responses/${s.id}/edits`)).then(x => x.data().count).catch(() => 0);
       const last = await getDocs(query(col, orderBy('createdAt', 'desc'), limit(1)));
       s.last = last.docs[0]?.data().createdAt || null;
     } catch (e) { s.count = null; }
@@ -84,7 +85,7 @@ function renderSurveys() {
       <td><a href="admin.html?survey=${encodeURIComponent(s.id)}"><strong>${esc(s.title || s.id)}</strong></a><div class="sub">${esc(s.id)} · ${(s.items || []).length} ítems · creada ${fmtDate(s.createdAt)}</div></td>
       <td><span class="tag ${s.published ? '' : 'off'}">${s.published ? 'publicada' : 'borrador'}</span>
         <div><label class="switch"><input type="checkbox" data-listed="${esc(s.id)}" ${s.listed === true ? 'checked' : ''}> en lista pública</label></div></td>
-      <td class="num">${s.count ?? '—'}<div class="sub">${s.last ? 'última ' + fmtDate(s.last) : ''}</div></td>
+      <td class="num">${s.count ?? '—'}${s.edited ? `<div class="sub"><a href="editor.html?survey=${encodeURIComponent(s.id)}">✎ ${s.edited} editada${s.edited === 1 ? '' : 's'}</a></div>` : ''}<div class="sub">${s.last ? 'última ' + fmtDate(s.last) : ''}</div></td>
       <td>${admins}${assign}${del}</td>
       <td>${tags}${warn}${detail}</td></tr>`;
   }).join('');
@@ -175,7 +176,7 @@ async function purgeSurvey(id) {
   const s = surveys.find(x => x.id === id);
   const keepConsents = !confirm(
     `ELIMINAR "${s?.title || id}" (${s?.count ?? '?'} respuestas)\n\n` +
-    'Se borran la encuesta, sus respuestas, paradata, audios, marcas de exclusión, accesos de colegas y solicitudes de retiro.\n\n' +
+    'Se borran la encuesta, sus respuestas, correcciones, paradata, audios, marcas de exclusión, accesos de colegas y solicitudes de retiro.\n\n' +
     '¿Borrar TAMBIÉN el registro de consentimientos? (Aceptar = sí, borrarlo; Cancelar = conservarlo como prueba de que existió y se respetó el consentimiento)');
   const typed = prompt(`Esto no se puede deshacer. ¿Descargaste antes los datos desde admin.html?\n\nEscribe el ID de la encuesta para confirmar:\n${id}`);
   if (typed !== id) { alert('Cancelado: el ID no coincide.'); return; }
@@ -185,6 +186,7 @@ async function purgeSurvey(id) {
     await purgeCollection(collection(db, `responses/${id}/entries`), 'respuestas', status);
     await purgeCollection(collection(db, `responses/${id}/paradata`), 'paradata', status);
     await purgeCollection(collection(db, `responses/${id}/audio`), 'audios', status);
+    await purgeCollection(collection(db, `responses/${id}/edits`), 'correcciones', status);
     await purgeCollection(collection(db, `response_export_meta/${id}/flags`), 'marcas', status);
     await purgeCollection(query(collection(db, 'collab'), where('surveyId', '==', id)), 'accesos', status);
     await purgeCollection(query(collection(db, 'withdrawal_requests'), where('surveyId', '==', id)), 'solicitudes', status);

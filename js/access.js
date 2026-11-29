@@ -58,3 +58,16 @@ export async function fetchMySurveys(db, email) {
   (await getDocs(query(collection(db, 'surveys'), where('adminEmails', 'array-contains', email)))).forEach(add);
   return [...byId.values()].sort((a, b) => String(a.title || a.id).localeCompare(String(b.title || b.id)));
 }
+
+/** What the account may do with responses of a survey: 'super' | 'owner' | 'editor' | 'viewer' (see canCorrect in firestore.rules). */
+export function surveyRole(access, survey, collabRoles) {
+  if (access.role === 'super') return 'super';
+  if (norm(survey.ownerEmail) === access.email) return 'owner';
+  return collabRoles.get(survey.id) === 'editor' ? 'editor' : 'viewer';
+}
+
+/** Map surveyId → role of the collab records of this account. */
+export async function fetchCollabRoles(db, email) {
+  const snap = await getDocs(query(collection(db, 'collab'), where('email', '==', norm(email))));
+  return new Map(snap.docs.map(d => [d.data().surveyId, d.data().role]));
+}

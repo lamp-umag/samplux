@@ -12,7 +12,9 @@
 //     that the old admin.html CSV exports used to provide.
 //
 // Writes: only response_export_meta/<surveyId>/flags/<responseId> (exclusion
-// flags). Never writes to responses/... or surveys/....
+// flags). Never writes to responses/... or surveys/.... Corrections made in
+// editor.html are applied by default and marked everywhere («✎»); the
+// "usar respuestas originales" box shows and exports the answers as recorded.
 
 import { app, db } from './firebaseClient.js';
 import {
@@ -28,11 +30,12 @@ import {
   fmtDuration, fmtNum, fmtPct, fmtSummaryLine, cleanPrompt,
   renderBarRows, renderHistogram, renderTimeline, dailyCounts, escapeHtml,
   exportItems, followUpItem, textEntries, rankingSize,
-  cognitiveItems, renderCognitiveTask, COGNITIVE_METRICS, COGNITIVE_LABELS
+  cognitiveItems, renderCognitiveTask, COGNITIVE_METRICS, COGNITIVE_LABELS, isCorrected
 } from './statsCore.js';
 
 import { resolveAccess, fetchMySurveys, POLICY_NOTICE, PARADATA_NOTICE } from './access.js';
 import { withRetiredItems, changeLogText } from './revisions.js';
+import { editLogRows, findFolioItem, isEmptyAnswer, EDIT_REASONS } from './edits.js';
 
 const EXPORT_META_ROOT = 'response_export_meta';
 let access = { role: 'none', paradata: false };
@@ -65,6 +68,8 @@ const userStatusDot = el('userStatusDot');
 const surveySelect = el('surveySelect');
 const includeExcluded = el('includeExcluded');
 const includeDuplicates = el('includeDuplicates');
+const useOriginals = el('useOriginals');
+const editFilterSelect = el('editFilterSelect');
 const refreshBtn = el('refreshBtn');
 const refreshSpinner = el('refreshSpinner');
 const kpis = el('kpis');
@@ -290,6 +295,9 @@ async function boot() {
   el('dlAudiosBtn').addEventListener('click', downloadAudiosZip);
   includeExcluded.addEventListener('change', () => render());
   includeDuplicates.addEventListener('change', () => render());
+  useOriginals.addEventListener('change', () => render());
+  editFilterSelect.addEventListener('change', renderCaseTable);
+  el('dlEditsBtn').addEventListener('click', downloadEditLog);
   refreshBtn.addEventListener('click', () => render(true));
   excludeFilterSelect.addEventListener('change', renderCaseTable);
   dedupeFilterSelect.addEventListener('change', renderCaseTable);
@@ -360,6 +368,10 @@ function stableStringify(obj) {
   return JSON.stringify(obj);
 }
 
+// Duplicates are judged on the answers as recorded: otherwise correcting one copy of a
+// duplicated case would make the other one count as a new, valid case.
+const recordedAnswers = data => data?.originalAnswers || data?.answers;
+
 function answerFingerprint(answers) {
   return stableStringify(normalizeAnswerValue(answers || {}));
 }
@@ -367,7 +379,7 @@ function answerFingerprint(answers) {
 function compareByLatestThenCompleteness(a, b) {
   const tDiff = getCreatedAtMs(b.data) - getCreatedAtMs(a.data);
   if (tDiff !== 0) return tDiff;
-  return rawCompleteness(b.data?.answers) - rawCompleteness(a.data?.answers);
+  return rawCompleteness(recordedAnswers(b.data)) - rawCompleteness(recordedAnswers(a.data));
 }
 
 // Mirrors statsCore's answerCompleteness (looks only at keys present in the
@@ -388,7 +400,7 @@ function dedupeConfidence(base, candidate) {
   const baseCode = normalizeScalar(base.data?.serverCode);
   const candCode = normalizeScalar(candidate.data?.serverCode);
   const sameServerCode = !!baseCode && baseCode === candCode;
-  const sameFingerprint = answerFingerprint(base.data?.answers) === answerFingerprint(candidate.data?.answers);
+  const sameFingerprint = answerFingerprint(recordedAnswers(base.data)) === answerFingerprint(recordedAnswers(candidate.data));
   const dtMs = Math.abs(getCreatedAtMs(base.data) - getCreatedAtMs(candidate.data));
   const closeInTime = dtMs <= (5 * 60 * 1000);
   const sameUa = normalizeScalar(base.data?.ua || base.data?.browserData?.userAgent) === normalizeScalar(candidate.data?.ua || candidate.data?.browserData?.userAgent);
@@ -516,13 +528,21 @@ async function render(force = false) {
       fetchResponses(meta.id, { paradata: access.paradata }), fetchExportFlags(meta.id), loadDef(meta, force === true)
     ]);
     // Items deleted from the survey keep their column while any response still has data for them.
-    const def = withRetiredItems(def0, docsRaw);
+    const def = withRetiredItems(def0, docsRaw.flatMap(d => d.data.originalAnswers ? [d, { data: { answers: d.data.originalAnswers } }] : [d]));
 
-    const all = docsRaw.map(d => ({ id: d.id, data: mergeFlags(d.data, flags.get(d.id)) }));
+    const all = docsRaw.map(d => {
+      const data = mergeFlags(d.data, flags.get(d.id));
+      // `correctedAnswers` survives the switch, so the raw JSON always carries both versions.
+      return { id: d.id, data: data.editInfo
+        ? { ...data, correctedAnswers: data.answers, answers: useOriginals.checked ? data.originalAnswers : data.answers } : data };
+    });
     const dedupeMap = buildDedupeAnnotations(all);
 
     const excludedCount = all.filter(r => r.data?.excludedFromExport).length;
     const duplicateCount = all.filter(r => dedupeMap.get(r.id)?.isDuplicate).length;
+    const editedCount = all.filter(r => r.data.editInfo).length;
+    el('editsNotice').classList.toggle('hidden', docsRaw.editsAvailable);
+    el('dlEditsBtn').disabled = !editedCount;
 
     const responses = all.filter(r => {
       if (!includeExcluded.checked && r.data?.excludedFromExport) return false;
@@ -567,6 +587,7 @@ async function render(force = false) {
       kpi(fmtNum(responses.length, 0), 'Casos válidos'),
       kpi(fmtNum(excludedCount, 0), 'Excluidas', excludedCount > 0),
       kpi(fmtNum(duplicateCount, 0), 'Duplicadas', duplicateCount > 0),
+      kpi(docsRaw.editsAvailable ? fmtNum(editedCount, 0) : '?', '✎ Editadas', editedCount > 0),
       kpi(corrSum.n ? fmtDuration(corrSum.median) : '—', 'Tiempo corregido (mediana)'),
       kpi(compSum.n ? fmtPct(compSum.mean) : '—', 'Completitud media')
     ].join('');
@@ -574,6 +595,8 @@ async function render(force = false) {
       `${all.length} entradas en total → ${responses.length} casos válidos ` +
       `(excluye ${excludedCount} marcadas como excluidas${includeExcluded.checked ? ' [incluidas ahora]' : ''} y ` +
       `${duplicateCount} detectadas como duplicadas${includeDuplicates.checked ? ' [incluidas ahora]' : ''}).` +
+      (editedCount ? ` ${editedCount} respuesta(s) fueron editadas después de registrarse (✎): se usan ${useOriginals.checked
+        ? 'las respuestas ORIGINALES, sin correcciones' : 'los valores corregidos'}.` : '') +
       revisionNote(all, def) +
       (docsRaw.withdrawnCount ? ` Además, ${docsRaw.withdrawnCount} participación(es) retiraron su consentimiento: sus respuestas fueron borradas y no se cuentan.` : '');
 
@@ -746,7 +769,7 @@ function textDrawerHtml(def, entries, { noun = 'respuestas' } = {}) {
     const date = e.ms ? new Date(e.ms).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '';
     return `<li class="tx-item" data-search="${escapeHtml(normalizeForSearch(e.text + ' ' + tag))}">
       <p>${escapeHtml(e.text)}</p>
-      <div class="tx-meta">${tag ? `<span class="tx-tag">${escapeHtml(tag)}</span>` : ''}<span>${date}</span><code>${escapeHtml(String(e.id).slice(0, 8))}</code></div>
+      <div class="tx-meta">${tag ? `<span class="tx-tag">${escapeHtml(tag)}</span>` : ''}${e.edited ? editMark() : ''}<span>${date}</span><code>${escapeHtml(String(e.id).slice(0, 8))}</code></div>
     </li>`;
   };
   if (entries.length <= 2) return `<ol class="tx-list tx-list-inline">${entries.map(itemHtml).join('')}</ol>`;
@@ -813,6 +836,15 @@ function applyVarFilter() {
   });
 }
 
+// «✎» mark used wherever a corrected value or response is shown.
+const editMark = (text = 'editada') => `<span class="edit-mark" title="${useOriginals.checked
+  ? 'Esta respuesta tiene correcciones; aquí se muestra el valor original' : 'Valor corregido después de registrarse'}">✎ ${escapeHtml(text)}</span>`;
+
+function correctedNote(item, fu, responses) {
+  const n = responses.filter(r => isCorrected(r.data, item.id) || (fu && isCorrected(r.data, fu.id))).length;
+  return n ? ` · ${editMark(`${n} editada${n === 1 ? '' : 's'}`)}` : '';
+}
+
 function renderVariables(container, def, answerable, responses) {
   container.innerHTML = '';
   syncTextTagSelect(def);
@@ -845,7 +877,7 @@ function renderVariables(container, def, answerable, responses) {
     block.dataset.open = (dist.kind === 'text' || fuEntries.length) ? '1' : '0';
     const cond = item.showIf ? ' <span class="tag-cond" title="Solo se muestra si se cumple una condición previa">condicional</span>' : '';
     const head = (tag = '') => `<div class="var-prompt">${escapeHtml(dist.prompt || item.id)} <code>${escapeHtml(item.id)}</code>${tag}${cond}</div>
-      <div class="var-numeric-line">${dist.answered}/${dist.total} respondieron</div>`;
+      <div class="var-numeric-line">${dist.answered}/${dist.total} respondieron${correctedNote(item, fu, responses)}</div>`;
 
     if (dist.kind === 'numeric') {
       const line = fmtSummaryLine(dist.summary, (v) => fmtNum(v, 1));
@@ -897,9 +929,12 @@ function renderVariables(container, def, answerable, responses) {
 function applyCaseFilters(rows) {
   const excludedFilter = excludeFilterSelect?.value || 'all';
   const dedupeFilter = dedupeFilterSelect?.value || 'all';
+  const editFilter = editFilterSelect.value;
   return rows.filter(({ data, id }) => {
     const isExcluded = !!data?.excludedFromExport;
     const ann = lastDedupeMap.get(id) || { confidence: 'low' };
+    if (editFilter === 'edited' && !data?.editInfo) return false;
+    if (editFilter === 'unedited' && data?.editInfo) return false;
     if (excludedFilter === 'included' && isExcluded) return false;
     if (excludedFilter === 'excluded' && !isExcluded) return false;
     if (dedupeFilter !== 'all' && ann.confidence !== dedupeFilter) return false;
@@ -918,9 +953,15 @@ function fmtCaseDate(data) {
   return new Date(ms).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+function caseEditMark(info) {
+  const what = info.items.length ? info.items.join(', ') : 'todo volvió al valor original';
+  return `<span class="edit-mark" title="${escapeHtml(`${info.count} edición(es) · ${what} · última: ${info.lastBy}`)}">✎ editada (${info.items.length})</span>`;
+}
+
 function renderCaseTable() {
   if (!lastMeta) return;
-  casosMeta.textContent = `${lastAllDocs.length} entradas totales`;
+  const nEdited = lastAllDocs.filter(r => r.data.editInfo).length;
+  casosMeta.textContent = `${lastAllDocs.length} entradas totales${nEdited ? ` · ✎ ${nEdited} editadas` : ''}`;
   const rows = applyCaseFilters(lastAllDocs).slice().sort(compareByLatestThenCompleteness);
   caseTableBody.innerHTML = '';
 
@@ -945,7 +986,8 @@ function renderCaseTable() {
     const changes = data.answerChangeCount != null ? data.answerChangeCount : '—';
 
     tr.innerHTML = `
-      <td><code>${escapeHtml(id)}</code></td>
+      <td><code>${escapeHtml(id)}</code>${data.editInfo ? `<div style="margin-top:4px">${caseEditMark(data.editInfo)}</div>` : ''}
+        <a class="small" href="editor.html?survey=${encodeURIComponent(lastMeta.id)}&response=${encodeURIComponent(id)}">${data.editInfo ? 'ver / editar' : 'editar'}</a></td>
       <td class="small">${fmtCaseDate(data)}</td>
       <td class="small" title="bruto / neto / corregido">${timesText}</td>
       <td class="small text-right" title="Ítems con tiempo por encima del tope (ver pestaña Resumen)">${corr ? corr.slowCount : '—'}</td>
@@ -1077,6 +1119,13 @@ function taskColumns(def) {
   return cols;
 }
 
+// is_edited, answers_version, edit_count, edited_items, edited_at
+function editColumns(d) {
+  const info = d.editInfo;
+  return [info ? 1 : 0, info && !useOriginals.checked ? 'corregida' : 'original', info ? info.count : 0,
+    info ? info.items.join('; ') : '', info && info.lastAt ? new Date(info.lastAt).toISOString() : ''];
+}
+
 function buildNeatCsvRows(def, responses, surveyId) {
   const answerable = answerableItems(def);
   const answerableIds = completenessIds(def);
@@ -1088,6 +1137,7 @@ function buildNeatCsvRows(def, responses, surveyId) {
     'dedupe_isDuplicate', 'dedupe_confidence', 'dedupe_keepId',
     'totalTime_s', 'netTime_s', 'correctedTime_s', 'slowItemCount',
     'completeness_pct', 'navBackCount', 'answerChangeCount',
+    'is_edited', 'answers_version', 'edit_count', 'edited_items', 'edited_at',
     'survey_revision', ...(access.role === 'super' ? ['presentation_order'] : []),
     'interviewer_mode', 'interviewer_id', 'interviewer_site', 'interviewer_case', 'interviewer_layout', 'interviewer_cards', 'interviewer_handoffs',
     ...ansCols.map(c => c.name),
@@ -1115,6 +1165,7 @@ function buildNeatCsvRows(def, responses, surveyId) {
     row.push(corr ? corr.slowCount : '');
     row.push(Math.round(completenessVsSurvey(ans, answerableIds) * 100));
     row.push(d.navBackCount ?? '', d.answerChangeCount ?? '');
+    row.push(...editColumns(d));
     row.push(d.surveyRevision ?? '');
     if (access.role === 'super') row.push(Array.isArray(d.presentationOrder) ? d.presentationOrder.join('|') : '');
     const iv = d.interviewer || null;   // null unless collected in encuestador.html
@@ -1143,6 +1194,8 @@ function buildMetadataText(def, responses, surveyId) {
   L.push(`Exportado:    ${new Date().toISOString()}`);
   L.push(`Respuestas:   ${responses.length}`);
   L.push(`Variables:    ${answerable.length} ítems de respuesta`);
+  const nEdited = responses.filter(r => r.data?.editInfo).length;
+  L.push(`Editadas:     ${nEdited} respuesta(s) corregidas después de registrarse; este archivo usa ${useOriginals.checked ? 'los valores ORIGINALES' : 'los valores CORREGIDOS'}`);
   L.push('');
   L.push('COLUMNAS DE METADATOS Y PARADATA');
   L.push('-'.repeat(60));
@@ -1163,6 +1216,11 @@ function buildMetadataText(def, responses, surveyId) {
     ['completeness_pct', 'porcentaje de ítems de respuesta completados'],
     ['navBackCount', 'número de veces que retrocedió'],
     ['answerChangeCount', 'número de veces que cambió una respuesta'],
+    ['is_edited', '1 = la respuesta fue editada (corregida) después de registrarse, en editor.html; 0 = no'],
+    ['answers_version', 'corregida = esta fila trae los valores corregidos; original = trae lo que se registró'],
+    ['edit_count', 'número de ediciones guardadas sobre la respuesta'],
+    ['edited_items', 'ids cuyo valor corregido difiere del original (separados por "; "); detalle en el CSV de correcciones'],
+    ['edited_at', 'fecha y hora de la última edición (ISO 8601)'],
     ['survey_revision', 'versión de la encuesta que vio la persona (sube con cada cambio de contenido; ver historial abajo)'],
     ...(access.role === 'super' ? [['presentation_order', 'orden en que la persona vio los ítems (ids separados por |); solo administración']] : []),
     ['interviewer_mode', '1 = aplicada por encuestador(a) en encuestador.html; 0 = autoadministrada'],
@@ -1239,7 +1297,7 @@ function buildMetadataText(def, responses, surveyId) {
 function downloadNeatCsv() {
   if (!lastDef || !lastResponses.length) { alert('No hay datos cargados para exportar.'); return; }
   const rows = buildNeatCsvRows(lastDef, lastResponses, lastMeta.id);
-  const scope = `${includeExcluded.checked ? 'con' : 'sin'}_excluidas_${includeDuplicates.checked ? 'con' : 'sin'}_duplicadas`;
+  const scope = `${includeExcluded.checked ? 'con' : 'sin'}_excluidas_${includeDuplicates.checked ? 'con' : 'sin'}_duplicadas${useOriginals.checked ? '_originales' : ''}`;
   downloadBlob(`${lastMeta.id}_completo_${scope}.csv`, rowsToCsv(rows), 'text/csv');
 }
 
@@ -1250,10 +1308,32 @@ function downloadRawJson() {
   if (!lastMeta || !lastAllDocs.length) { alert('No hay datos cargados para exportar.'); return; }
   const out = lastAllDocs.map(({ id, data }) => {
     const ann = lastDedupeMap.get(id) || { isDuplicate: false, confidence: 'low', keepId: id };
-    const { createdAt, ...rest } = data;
-    return { responseId: id, createdAt: isoOf(data), ...rest, dedupe: ann };
+    const { createdAt, editInfo, originalAnswers, correctedAnswers, ...rest } = data;
+    const edited = editInfo ? {
+      isEdited: true, answers: correctedAnswers, originalAnswers, editedItems: editInfo.items,
+      edits: editInfo.history.map(({ at, ...e }) => ({ ...e, at: at?.toDate ? at.toDate().toISOString() : at ?? null }))
+    } : { isEdited: false };
+    return { responseId: id, createdAt: isoOf(data), ...rest, ...edited, dedupe: ann };
   });
   downloadBlob(`${lastMeta.id}_crudo_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, null, 2), 'application/json');
+}
+
+// Audit log: one row per corrected value (who, when, why, from → to, original).
+function downloadEditLog() {
+  const edited = lastAllDocs.filter(r => r.data.editInfo);
+  if (!lastMeta || !edited.length) { alert('Esta encuesta no tiene correcciones.'); return; }
+  const items = new Map((lastDef.items || []).map(i => [i.id, i]));
+  const labelOf = (id, v) => (isEmptyAnswer(v) ? '' : items.has(id) ? answerLabel(lastDef, items.get(id), v) : flatAnswer(v));
+  const folioItem = findFolioItem(lastDef);
+  const rows = [['responseId', 'folio', 'edit_number', 'edited_at', 'edited_by', 'reason', 'reason_label', 'note', 'item', 'question',
+    'from', 'from_label', 'to', 'to_label', 'original', 'differs_from_original', 'survey_revision', 'isExcluded']];
+  const excluded = new Map(edited.map(r => [r.id, r.data.excludedFromExport ? 1 : 0]));
+  for (const x of editLogRows(edited, { labelOf, folioItem })) {
+    rows.push([x.responseId, x.folio, x.editNumber, x.editedAt, x.editedBy, x.reason, EDIT_REASONS[x.reason] || '', x.note, x.itemId,
+      cleanPrompt(items.get(x.itemId)?.prompt) || '', flatAnswer(x.from), x.fromLabel, flatAnswer(x.to), x.toLabel, flatAnswer(x.original),
+      x.stillDiffers, x.surveyRevision, excluded.get(x.responseId)]);
+  }
+  downloadBlob(`${lastMeta.id}_correcciones_${new Date().toISOString().slice(0, 10)}.csv`, rowsToCsv(rows), 'text/csv');
 }
 
 function downloadMetadata() {
@@ -1337,13 +1417,13 @@ async function zipAudioClips(clips, baseName) {
     const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');
     const zip = new JSZip();
     const flagsById = new Map(lastAllDocs.map(r => [r.id, r.data]));
-    const rows = [['filename', 'surveyId', 'responseId', 'itemId', 'mime', 'bytes', 'durationMs', 'serverCode', 'excludedFromExport']];
+    const rows = [['filename', 'surveyId', 'responseId', 'itemId', 'mime', 'bytes', 'durationMs', 'serverCode', 'excludedFromExport', 'is_edited']];
     for (const c of clips) {
       const filename = `${lastMeta.id}__${c.id}.${audioExt(c.data.mime)}`;
       zip.file(filename, c.bytes);
       const r = flagsById.get(c.data.responseId);
       rows.push([filename, lastMeta.id, c.data.responseId, c.data.itemId, c.data.mime, c.bytes.length,
-        c.data.durationMs, r?.serverCode ?? '', r?.excludedFromExport ? 1 : 0]);
+        c.data.durationMs, r?.serverCode ?? '', r?.excludedFromExport ? 1 : 0, r?.editInfo ? 1 : 0]);
     }
     zip.file('manifest.csv', rowsToCsv(rows));
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });   // audio is already compressed
@@ -1475,7 +1555,7 @@ function flattenObject(obj, prefix = '', out = {}) {
 function downloadDeviceCsv() {
   if (!lastMeta || !lastAllDocs.length) { alert('No hay datos cargados para exportar.'); return; }
   const ordered = lastResponses.slice().sort((a, b) => getCreatedAtMs(b.data) - getCreatedAtMs(a.data));
-  const fixed = ['responseId', 'surveyId', 'createdAt', 'serverCode', 'isExcluded', 'totalTime_s',
+  const fixed = ['responseId', 'surveyId', 'createdAt', 'serverCode', 'isExcluded', 'is_edited', 'totalTime_s',
     'device', 'os', 'osVersion', 'browser', 'browserVersion', 'inAppBrowser'];
   const dynamicCols = [];
   const seen = new Set(fixed);
@@ -1492,7 +1572,7 @@ function downloadDeviceCsv() {
     const tt = Number(d.totalTime);
     return {
       responseId: id, surveyId: lastMeta.id, createdAt: isoOf(d), serverCode: d.serverCode ?? '',
-      isExcluded: d.excludedFromExport ? 1 : 0, totalTime_s: Number.isFinite(tt) ? (tt / 1000).toFixed(1) : '',
+      isExcluded: d.excludedFromExport ? 1 : 0, is_edited: d.editInfo ? 1 : 0, totalTime_s: Number.isFinite(tt) ? (tt / 1000).toFixed(1) : '',
       device: ua.device, os: ua.os, osVersion: ua.osVersion, browser: ua.browser, browserVersion: ua.browserVersion,
       inAppBrowser: ua.inApp, ...flat
     };

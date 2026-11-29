@@ -324,6 +324,7 @@ function openEditor(survey) {
   renderManifest();
   fRandomize.value = String((survey.settings && survey.settings.randomizeItems) || false);
   fTheme.value = (survey.settings && survey.settings.theme) || '';
+  el('f-folioItem').value = stg.folioItem || '';
   const consent = (survey.settings && survey.settings.consent) || {};
   fConsentLevel.value = consent.enabled ? (consent.level || 'personal') : '';
   fConsentItem.value = consent.itemId || '';
@@ -439,6 +440,12 @@ function parseEmailList(text) {
 }
 fTheme.addEventListener('change', () => {
   if (fTheme.value) currentSurvey.settings.theme = fTheme.value; else delete currentSurvey.settings.theme;
+  syncSaveStatus();
+});
+// settings.folioItem — which question holds the folio (editor.html, js/edits.js).
+el('f-folioItem').addEventListener('input', e => {
+  const v = e.target.value.trim();
+  if (v) currentSurvey.settings.folioItem = v; else delete currentSurvey.settings.folioItem;
   syncSaveStatus();
 });
 // settings.consent — see js/consent.js and docs/CONSENT.md.

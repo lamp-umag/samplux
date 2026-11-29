@@ -314,3 +314,92 @@ test('published surveys open by id; only super-admin-listed ones can be enumerat
   await assertSucceeds(getDocs(query(collection(surveyAdmin, 'surveys'), where('adminEmails', 'array-contains', 'equipo@umag.cl'))));
   await assertFails(getDocs(query(collection(ana, 'surveys'), where('adminEmails', 'array-contains', 'equipo@umag.cl'))));
 });
+
+/* ───────── Corrections (editor.html) ───────── */
+const editEntry = (by, extra) => ({ by, at: serverTimestamp(), reason: 'error_clic', note: '', changes: { q1: { from: 3, to: 4 } }, ...extra });
+const firstEdit = (by, extra, top) => ({ surveyId: 'pub', responseId: 'r1', n: 1, updatedAt: serverTimestamp(), edits: { e1: editEntry(by, extra) }, ...top });
+const nextEdit = (n, by, extra) => ({ n, updatedAt: serverTimestamp(), [`edits.e${n}`]: editEntry(by, extra) });
+const EDIT = 'responses/pub/edits/r1';
+async function editSetup() {
+  await submit();
+  await env.withSecurityRulesDisabled(async ctx => {
+    const d = ctx.firestore();
+    await updateDoc(doc(d, 'surveys/pub'), { ownerEmail: 'ana@umag.cl', settings: { consent: { enabled: true, itemId: 'consent' } } });
+    await setDoc(doc(d, 'collab/pub__bea@umag.cl'), { surveyId: 'pub', email: 'bea@umag.cl', role: 'editor' });
+    await setDoc(doc(d, 'collab/pub__vic@umag.cl'), { surveyId: 'pub', email: 'vic@umag.cl', role: 'viewer' });
+  });
+  return { ana: ctxAs('ana', 'ana@umag.cl'), bea: ctxAs('bea', 'bea@umag.cl'), vic: ctxAs('vic', 'vic@umag.cl') };
+}
+
+test('owner, editors and admins correct; viewers only read; the public neither', async () => {
+  const { ana, bea, vic } = await editSetup();
+  const otra = ctxAs('o', 'otra@umag.cl');
+  for (const [d, by] of [[vic, 'vic@umag.cl'], [surveyAdmin, 'equipo@umag.cl'], [otra, 'otra@umag.cl'], [stranger, 'otra@gmail.com']]) await assertFails(setDoc(doc(d, EDIT), firstEdit(by)));
+  await assertFails(setDoc(doc(anon, EDIT), firstEdit('ana@umag.cl')));
+  await assertSucceeds(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl')));
+  await assertSucceeds(updateDoc(doc(bea, EDIT), nextEdit(2, 'bea@umag.cl')));
+  await assertSucceeds(updateDoc(doc(admin, EDIT), nextEdit(3, 'herman.elgueta@umag.cl')));
+  for (const d of [ana, bea, vic, surveyAdmin, admin]) await assertSucceeds(getDocs(collection(d, 'responses/pub/edits')));
+  for (const d of [anon, stranger, otra]) await assertFails(getDocs(collection(d, 'responses/pub/edits')));
+  // the original is as it was
+  assert.deepEqual((await getDoc(doc(ana, 'responses/pub/entries/r1'))).data().answers, { q1: 3, mail: 'a@b.cl' });
+  await assertFails(updateDoc(doc(ana, 'responses/pub/entries/r1'), { answers: { q1: 4 } }));
+});
+
+test('corrections also work on a survey that is no longer published', async () => {
+  const { ana } = await editSetup();
+  await assertSucceeds(updateDoc(doc(ana, 'surveys/pub'), { published: false }));
+  await assertSucceeds(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl')));
+});
+
+test('corrections are append-only, signed and validated', async () => {
+  const { ana, bea } = await editSetup();
+  const bad = [
+    firstEdit('bea@umag.cl'),                                             // signed as someone else
+    firstEdit('ana@umag.cl', { at: new Date('2020-01-01') }),             // back-dated
+    firstEdit('ana@umag.cl', { reason: 'porque sí' }),
+    firstEdit('ana@umag.cl', { reason: 'otro' }),                         // "other" needs a note
+    firstEdit('ana@umag.cl', { note: 'x'.repeat(501) }),
+    firstEdit('ana@umag.cl', { changes: {} }),
+    firstEdit('ana@umag.cl', { changes: { consent: { from: 1, to: 2 } } }),   // consent is not data
+    firstEdit('ana@umag.cl', { extra: 1 }),
+    firstEdit('ana@umag.cl', {}, { n: 2 }),
+    firstEdit('ana@umag.cl', {}, { responseId: 'r2' }),
+    firstEdit('ana@umag.cl', {}, { edits: { e1: editEntry('ana@umag.cl'), e2: editEntry('ana@umag.cl') } })
+  ];
+  for (const d of bad) await assertFails(setDoc(doc(ana, EDIT), d));
+  await assertFails(setDoc(doc(ana, 'responses/pub/edits/nope'), firstEdit('ana@umag.cl', {}, { responseId: 'nope' })));   // no such response
+  await assertSucceeds(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl', { reason: 'otro', note: 'ok' })));
+  await assertFails(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl')));                                   // rewriting
+  await assertFails(updateDoc(doc(bea, EDIT), { ...nextEdit(2, 'bea@umag.cl'), 'edits.e1.note': 'otra' })); // touching an earlier one
+  await assertFails(updateDoc(doc(bea, EDIT), { ...nextEdit(2, 'bea@umag.cl'), 'edits.e1': deleteField() }));
+  await assertFails(updateDoc(doc(bea, EDIT), nextEdit(3, 'bea@umag.cl')));                               // skipping a number
+  await assertFails(updateDoc(doc(bea, EDIT), { n: 2, updatedAt: serverTimestamp() }));                   // bumping without an edit
+  await assertSucceeds(updateDoc(doc(bea, EDIT), nextEdit(2, 'bea@umag.cl')));
+  await assertFails(deleteDoc(doc(ana, EDIT)));
+  await assertFails(deleteDoc(doc(anon, EDIT)));
+});
+
+test('withdrawal erases the corrections and closes the response to new ones', async () => {
+  const { ana } = await editSetup();
+  await assertSucceeds(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl')));
+  await assertFails(deleteDoc(doc(anon, EDIT)));
+  await assertSucceeds(withdraw());
+  await assertFails(updateDoc(doc(ana, EDIT), nextEdit(2, 'ana@umag.cl')));      // before the stub is written
+  await assertSucceeds(updateDoc(doc(anon, 'responses/pub/entries/r1'), stub('code')));
+  await assertSucceeds(deleteDoc(doc(anon, EDIT)));
+  await assertSucceeds(deleteDoc(doc(anon, EDIT)));                               // none left / never had any
+  await assertFails(setDoc(doc(ana, EDIT), firstEdit('ana@umag.cl')));
+});
+
+test('staff delete corrections only once the response is a stub', async () => {
+  const { ana } = await editSetup();
+  await assertSucceeds(setDoc(doc(anon, 'responses/pub/entries/r2'), response()));     // no consent record
+  const E2 = 'responses/pub/edits/r2';
+  await assertSucceeds(setDoc(doc(ana, E2), firstEdit('ana@umag.cl', {}, { responseId: 'r2' })));
+  await assertFails(deleteDoc(doc(ana, E2)));
+  await assertSucceeds(updateDoc(doc(ana, 'responses/pub/entries/r2'), stub('admin')));
+  await assertFails(updateDoc(doc(ana, E2), nextEdit(2, 'ana@umag.cl')));
+  await assertFails(deleteDoc(doc(stranger, E2)));
+  await assertSucceeds(deleteDoc(doc(ana, E2)));
+});

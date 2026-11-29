@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>samplux — editor de respuestas</title>
+    <meta name="description" content="samplux · corrige respuestas ya registradas sin perder las originales" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%90%8D</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/editor.css">
+  </head>
+  <body class="ed">
+    <header>
+      <a class="brand" href="editor.html">🐍 samplux</a>
+      <div class="header-actions">
+        <button class="admin-link" id="userChip" title="Cerrar sesión" hidden></button>
+        <a class="admin-link" href="admin.html">admin</a>
+        <a class="admin-link" href="builder.html">constructor</a>
+      </div>
+    </header>
+    <main>
+      <section id="auth" class="ed-card">
+        <h1>Editor de respuestas</h1>
+        <p class="lead">Para corregir errores de registro (una opción mal marcada, un número mal escrito). La respuesta original nunca se borra: la corrección se guarda aparte, con tu cuenta, la fecha y el motivo.</p>
+        <button class="btn primary" id="loginBtn">Entrar con Google</button>
+        <p class="msg" id="authMsg" role="alert"></p>
+      </section>
+      <section id="view" aria-live="polite" hidden></section>
+    </main>
+    <div class="ed-bar" id="saveBar" hidden>
+      <span id="saveCount" role="status"></span>
+      <span class="sp"></span>
+      <button class="btn secondary" id="discardBtn">Descartar</button>
+      <button class="btn primary" id="reviewBtn">Revisar y guardar</button>
+    </div>
+    <dialog id="review" class="ed-dialog" aria-labelledby="reviewTitle"></dialog>
+    <script type="module" src="./js/editor.js"></script>
+  </body>
+</html>

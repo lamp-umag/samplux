@@ -11,7 +11,7 @@ documentos solo para esto. Al enviar, la persona recibe un código de 16 caracte
   nivel, fecha, ítems de audio, y luego el retiro. El código nunca sale del dispositivo de la persona.
 - Retirar = mandar el `proof`; las reglas comprueban `sha256(proof) == consentId`. Nadie puede retirar (ni
   siquiera consultar) el consentimiento de otra persona sin su código.
-- Al retirar se **borran** respuestas, paradata y audio; queda un registro mínimo (encuesta, fecha de
+- Al retirar se **borran** respuestas, sus correcciones (`docs/EDITOR.md`), paradata y audio; queda un registro mínimo (encuesta, fecha de
   consentimiento y de retiro) como prueba de cumplimiento. Una respuesta encolada sin conexión que llegue
   después del retiro es rechazada.
 - Sin código: `retirar.html` ofrece una solicitud manual; el equipo la resuelve en `retiros.html`
