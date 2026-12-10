@@ -2,7 +2,8 @@
 // Pure compute + Firestore fetch + dependency-free DOM rendering.
 // No auth here, so it can be imported by both the public and admin pages.
 
-import { db } from './firebaseClient.js';
+import { db, connection } from './firebaseClient.js';
+import { fetchConnectionSurveys, surveysBase, absolutizeSurvey } from './connections.js';
 import {
   collection,
   getDocs
@@ -18,6 +19,8 @@ const EXPORT_META_ROOT = 'response_export_meta';
 /* ------------------------------------------------------------------ */
 
 export async function fetchSurveyIndex() {
+  // Connected project (super admin): its surveys live as JSON files on its own site.
+  if (connection) return fetchConnectionSurveys(connection);
   const snap = await getDocs(collection(db, 'surveys'));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
@@ -27,7 +30,8 @@ export async function fetchSurveyDefinition(meta) {
   // no longer needs a second round-trip — this just resolves `extends`.
   if (!meta) return null;
   try {
-    return await resolveSurveyExtends(meta);
+    const def = await resolveSurveyExtends(meta);
+    return connection ? absolutizeSurvey(structuredClone(def), connection) : def;
   } catch (e) {
     console.warn('No se pudo resolver la definición de la encuesta:', meta.id, e);
     return meta;
@@ -42,7 +46,7 @@ export async function resolveSurveyExtends(raw) {
     : (raw.extends && typeof raw.extends === 'object' ? raw.extends.file : null);
   if (!baseFile || !/^[a-zA-Z0-9._-]+\.json$/.test(baseFile)) return raw;
   try {
-    const res = await fetch(`surveys/${baseFile}?_=${Date.now()}`);
+    const res = await fetch(`${surveysBase(connection)}${baseFile}?_=${Date.now()}`);
     const base = await res.json();
     const merged = structuredClone(base);
     if (raw.id) merged.id = raw.id;
@@ -94,7 +98,8 @@ export async function resolveSurveyExtends(raw) {
     if (raw.introConsentPdfReplace && typeof raw.introConsentPdfReplace === 'object') {
       const { from, to } = raw.introConsentPdfReplace;
       if (typeof from === 'string' && typeof to === 'string') {
-        const introItem = (merged.items || []).find(it => it && it.id === 'intro');
+        // 'intro' in samplux, 'intro_pausa' in pausa (whose site applies it there): accept both.
+        const introItem = (merged.items || []).find(it => it && (it.id === 'intro' || it.id === 'intro_pausa'));
         if (introItem && typeof introItem.prompt === 'string') {
           introItem.prompt = introItem.prompt.split(from).join(to);
         }
@@ -118,7 +123,9 @@ export async function fetchResponses(surveyId, { paradata = false } = {}) {
   const colRef = collection(db, `responses/${surveyId}/entries`);
   const snap = await getDocs(colRef);
   let extra = null;
-  if (paradata) {
+  if (paradata && connection) {
+    extra = new Map();           // connected projects keep paradata inline on the entry
+  } else if (paradata) {
     try {
       extra = new Map();
       (await getDocs(collection(db, `responses/${surveyId}/paradata`))).forEach(d => extra.set(d.id, d.data()));
@@ -128,7 +135,8 @@ export async function fetchResponses(surveyId, { paradata = false } = {}) {
     }
   }
   let edits = null;
-  try {
+  if (connection) edits = new Map();   // corrections are a samplux feature: none on connected projects
+  else try {
     edits = new Map();
     (await getDocs(collection(db, `responses/${surveyId}/edits`))).forEach(d => edits.set(d.id, d.data()));
   } catch (e) {

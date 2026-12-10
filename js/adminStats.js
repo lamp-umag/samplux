@@ -16,7 +16,8 @@
 // editor.html are applied by default and marked everywhere («✎»); the
 // "usar respuestas originales" box shows and exports the answers as recorded.
 
-import { app, db } from './firebaseClient.js';
+import { app, db, connection } from './firebaseClient.js';
+import { CONNECTIONS, projectUrl } from './connections.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
 } from 'https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js';
@@ -212,6 +213,14 @@ onAuthStateChanged(auth, async (user) => {
   const email = (user?.email || '').toLowerCase();
   accessScope = null;
   access = await resolveAccess(db, user);
+  if (connection && user && access.role !== 'super') {
+    // Connected projects (js/connections.js) are a super-admin view only.
+    authError.textContent = `Solo la superadministración puede ver proyectos conectados (${connection.label}). Abre admin.html sin «?project=».`;
+    authError.classList.remove('hidden');
+    authCard.classList.remove('hidden');
+    appShell.classList.add('hidden');
+    return;
+  }
   if (access.role === 'super') {
     accessScope = 'global';
   } else if (user && user.emailVerified) {
@@ -248,10 +257,11 @@ onAuthStateChanged(auth, async (user) => {
 /* ------------------------------------------------------------------ */
 
 async function boot() {
+  setupProjectSwitch();
   try {
     if (accessScope === 'global') surveys = await fetchSurveyIndex();
   } catch (e) {
-    kpis.innerHTML = `<div class="small danger">No se pudieron cargar las encuestas desde Firestore.</div>`;
+    kpis.innerHTML = `<div class="small danger">No se pudieron cargar las encuestas${connection ? ` de ${escapeHtml(connection.label)}` : ' desde Firestore'}.</div>`;
     return;
   }
   // Accounts without the paradata permission get answers only: say so, and hide the technical exports.
@@ -316,6 +326,35 @@ async function boot() {
     });
   });
   if (surveys.length) render();
+}
+
+// Super admins can switch the whole page to a connected project (js/connections.js).
+function setupProjectSwitch() {
+  const sel = el('projectSelect');
+  const banner = el('projectBanner');
+  if (access.role === 'super' && Object.keys(CONNECTIONS).length) {
+    sel.innerHTML = `<option value="">samplux ▾</option>` +
+      Object.entries(CONNECTIONS).map(([k, c]) => `<option value="${escapeHtml(k)}">${escapeHtml(c.label)} ▾</option>`).join('');
+    sel.value = connection ? connection.key : '';
+    sel.classList.toggle('external', !!connection);
+    sel.onchange = () => { location.href = projectUrl(sel.value || null); };
+    sel.classList.remove('hidden');
+  }
+  if (connection) {
+    banner.innerHTML = `Viendo <strong>${escapeHtml(connection.label)}</strong> desde su propia base de datos. Nada se copia a samplux.`;
+    banner.title = `Proyecto ${connection.firebase.projectId}; encuestas leídas de ${connection.site}. ` +
+      'Las exclusiones que marques se guardan en ese proyecto, igual que en su propio admin. Las correcciones (editor) son de samplux y aquí no están.';
+    banner.classList.remove('hidden');
+    document.title = `samplux — admin · ${connection.label}`;
+  }
+}
+
+function updatePrintLink() {
+  const a = el('printLink');
+  if (!a) return;
+  const id = surveySelect.value;
+  a.href = `print.html?survey=${encodeURIComponent(id)}${connection ? `&project=${encodeURIComponent(connection.key)}` : ''}`;
+  a.classList.toggle('hidden', !id);
 }
 
 function setLoading(on) {
@@ -520,6 +559,7 @@ function revisionNote(all, def) {
 }
 
 async function render(force = false) {
+  updatePrintLink();
   const meta = surveys.find(s => s.id === surveySelect.value);
   if (!meta) return;
   setLoading(true);
@@ -987,7 +1027,7 @@ function renderCaseTable() {
 
     tr.innerHTML = `
       <td><code>${escapeHtml(id)}</code>${data.editInfo ? `<div style="margin-top:4px">${caseEditMark(data.editInfo)}</div>` : ''}
-        <a class="small" href="editor.html?survey=${encodeURIComponent(lastMeta.id)}&response=${encodeURIComponent(id)}">${data.editInfo ? 'ver / editar' : 'editar'}</a></td>
+        ${connection ? '' : `<a class="small" href="editor.html?survey=${encodeURIComponent(lastMeta.id)}&response=${encodeURIComponent(id)}">${data.editInfo ? 'ver / editar' : 'editar'}</a>`}</td>
       <td class="small">${fmtCaseDate(data)}</td>
       <td class="small" title="bruto / neto / corregido">${timesText}</td>
       <td class="small text-right" title="Ítems con tiempo por encima del tope (ver pestaña Resumen)">${corr ? corr.slowCount : '—'}</td>

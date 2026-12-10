@@ -8,7 +8,7 @@
 //
 // Without the two URL parameters this module does nothing. It never writes to Firestore.
 
-import { app } from './firebaseClient.js';
+import { app, connection } from './firebaseClient.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js';
 
 const params = new URL(location.href).searchParams;
@@ -16,7 +16,8 @@ const port = params.get('fabest');
 const code = params.get('code');
 
 // Only a plausible local port and a hex code: anything else is ignored.
-const valid = /^\d{4,5}$/.test(port || '') && Number(port) >= 1024 && Number(port) <= 65535 && /^[0-9a-f]{16,64}$/.test(code || '');
+// Never on a connected project (admin.html?project=…): fabest pairs with samplux's own database.
+const valid = !connection && /^\d{4,5}$/.test(port || '') && Number(port) >= 1024 && Number(port) <= 65535 && /^[0-9a-f]{16,64}$/.test(code || '');
 
 function dropParams() {
   const url = new URL(location.href);

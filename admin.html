@@ -76,6 +76,9 @@
       }
       .select:disabled, .input:disabled { opacity: .45; }
       .select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+      a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+      .project-pill { background: #fff; font-family: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; padding-right: 12px; }
+      .project-pill.external { background: #000; color: #fff; border-color: #000; }
       .mt-8 { margin-top: 8px; } .mt-16 { margin-top: 16px; }
       code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); color: var(--foreground); }
 
@@ -224,6 +227,7 @@
         <div id="userChip" class="chip hidden" title="Cerrar sesión"><span class="status-dot" id="userStatusDot"></span><span id="userEmail"></span></div>
         <a class="nav-link" href="editor.html">editor</a>
         <a class="nav-link" href="builder.html">constructor</a>
+        <select id="projectSelect" class="nav-link project-pill hidden" title="Proyecto (solo superadministración)"></select>
         <a class="nav-link" href="super.html" data-global-only>super</a>
         <a class="nav-link" href="viewer.html" data-global-only>replay</a>
         <a class="nav-link" href="retiros.html">retiros</a>
@@ -250,8 +254,12 @@
         <section class="card">
           <div class="card-header">
             <h2>Encuesta</h2>
-            <button id="refreshBtn" class="btn btn-outline btn-sm"><span class="spinner hidden" id="refreshSpinner"></span><span>Recargar</span></button>
+            <div class="row" style="gap:6px">
+              <a id="printLink" class="btn btn-outline btn-sm" target="_blank" rel="noopener" title="Versión imprimible del cuestionario (guardar como PDF)">PDF</a>
+              <button id="refreshBtn" class="btn btn-outline btn-sm"><span class="spinner hidden" id="refreshSpinner"></span><span>Recargar</span></button>
+            </div>
           </div>
+          <div id="projectBanner" class="small hidden" style="border:1.5px dashed var(--foreground);border-radius:10px;padding:10px 12px;margin-bottom:12px"></div>
           <div class="row">
             <select id="surveySelect" class="select"></select>
             <label class="small row" style="gap:6px;">

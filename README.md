@@ -33,6 +33,14 @@ applications: write to lamp@umag.cl so we can give the go-ahead and check servic
 | `editor.html` | Staff | Correct recorded responses by folio; originals are kept and corrections are marked. |
 | `admin.html` | Staff | Responses, case review, exports (paradata only with permission). |
 | `super.html`, `retiros.html`, `viewer.html` | Administration | Oversight of all surveys and permissions, withdrawal requests, replay. |
+| `print.html` | Staff | Printable questionnaire (`?survey=<id>`) → Print → Save as PDF. Also the «PDF» buttons in the builder and admin. |
+
+**Connected projects.** Sibling apps built on samplux that keep their own URL and Firebase
+project (today: pausa, perseg) are listed in `js/connections.js`. A super admin opens
+`admin.html?project=<key>` (or uses the «Proyecto» selector in admin) to see that project's
+responses with samplux's admin, read straight from its own database; nothing is copied.
+`print.html?survey=<id>&project=<key>` prints its surveys. Only `admin.html` and `print.html`
+honour `?project=`; participant pages always use samplux's database.
 
 ## Documentation
 

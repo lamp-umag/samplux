@@ -4,10 +4,13 @@
 //   1. ?draft=1 → the copy the builder just left in localStorage (prints unsaved edits too);
 //   2. Firestore surveys/<id> (published ones for anyone; others need the same login as the builder);
 //   3. surveys/<id>.json in the repo.
+// With ?project=<key> (js/connections.js) it reads the survey from that connected project's site
+// instead — those definitions are public files there, so no login is needed.
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { app, db } from './firebaseClient.js';
-import { resolveSurveyExtends, resolveItemOptions } from './statsCore.js';
+import { app, db, connection } from './firebaseClient.js';
+import { fetchSurveyDefinition, resolveItemOptions } from './statsCore.js';
+import { fetchConnectionSurveys } from './connections.js';
 import { sanitizeSurvey } from './sanitize.js';
 
 export const DRAFT_KEY = id => `samplux:print:${id}`;
@@ -44,6 +47,11 @@ async function loadSurvey() {
     } catch { /* fall through */ }
   }
   if (!surveyId) throw new Error('Falta el parámetro ?survey=<id> en la dirección.');
+  if (connection) {
+    const found = (await fetchConnectionSurveys(connection)).find(s => s.id === surveyId);
+    if (found) return found;
+    throw new Error(`No se encontró la encuesta «${surveyId}» en ${connection.label}.`);
+  }
   try {
     await withTimeout(authReady(), 5000);
     const snap = await withTimeout(getDoc(doc(db, 'surveys', surveyId)), 10000);
@@ -74,7 +82,7 @@ function render(survey) {
   if (survey.revision) meta.push(`versión ${esc(survey.revision)}`);
   meta.push(`generado el ${new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })}`);
   out.push(`<header class="doc-head">
-    <div class="doc-kicker">samplux · cuestionario</div>
+    <div class="doc-kicker">${esc(connection ? connection.label : 'samplux')} · cuestionario</div>
     <h1>${esc(strip(survey.title) || surveyId)}</h1>
     ${survey.description ? `<p class="doc-desc">${esc(survey.description)}</p>` : ''}
     <p class="doc-meta">${meta.join(' · ')} <span class="show-ids">· id: <code>${esc(survey.id || surveyId)}</code></span></p>
@@ -234,6 +242,6 @@ function bindToolbar() {
 
 bindToolbar();
 loadSurvey()
-  .then(raw => resolveSurveyExtends(raw))
+  .then(raw => fetchSurveyDefinition(raw))
   .then(s => { render(sanitizeSurvey(structuredClone(s))); $('status').remove(); })
   .catch(e => { $('status').textContent = e.message || String(e); });

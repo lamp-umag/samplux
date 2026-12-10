@@ -11,6 +11,7 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getFirestore, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { activeConnection } from './connections.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDwnLBVq7GwRryxf_Dim_ModxGLV_Wr31A",
@@ -21,13 +22,17 @@ const firebaseConfig = {
   appId: "1:751865313309:web:3c880046044df41d1e2ef4"
 };
 
-const app = initializeApp(firebaseConfig);
+// Connected project (js/connections.js): admin.html?project=<key> (super admin) reads another
+// samplux-based project's own database. null everywhere else — participant pages never switch.
+const connection = activeConnection();
+
+const app = initializeApp(connection ? connection.firebase : firebaseConfig);
 const db = getFirestore(app);
 
 // Local development only: http://localhost:5175/?emulator=8080 points this tab at a
 // Firestore emulator (`firebase emulators:start --only firestore`) instead of production.
 // Remembered for the tab, so links between pages keep using it.
-if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+if (!connection && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const port = new URLSearchParams(location.search).get('emulator') || sessionStorage.getItem('samplux.emulator');
   if (port && /^\d+$/.test(port)) {
     sessionStorage.setItem('samplux.emulator', port);
@@ -36,4 +41,4 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   }
 }
 
-export { app, db };
+export { app, db, connection };
