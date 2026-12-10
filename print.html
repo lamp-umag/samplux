@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>samplux — cuestionario</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%90%8D</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+      :root { --ink: #000; --muted: #4b5563; --line: #d4d4d4; --soft: #f7f7f7; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body { font-family: 'Inter', system-ui, -apple-system, sans-serif; color: var(--ink); background: #ececec; -webkit-font-smoothing: antialiased; }
+
+      /* toolbar (screen only) */
+      .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+        padding: 10px 16px; background: rgba(255,255,255,.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+      .bar .brand { font-weight: 800; font-size: 15px; text-decoration: none; color: var(--ink); }
+      .bar .opts-row { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+      .bar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+      .bar button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid #000; background: #000; color: #fff; cursor: pointer; }
+      #status { max-width: 720px; margin: 40px auto; padding: 0 16px; font-size: 14px; color: var(--muted); }
+
+      /* sheet */
+      #doc { max-width: 210mm; margin: 20px auto 60px; background: #fff; padding: 18mm 16mm; box-shadow: 0 4px 24px rgba(0,0,0,.08); font-size: 10.5pt; line-height: 1.45; }
+      #doc:empty { display: none; }
+      @media (max-width: 760px) { #doc { margin: 0; padding: 20px 16px; box-shadow: none; } }
+
+      .doc-head { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
+      .doc-kicker { font-size: 8pt; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+      h1 { font-size: 18pt; line-height: 1.2; margin: 4px 0 6px; letter-spacing: -.3px; }
+      .doc-desc { margin: 0 0 6px; }
+      .doc-meta { margin: 0; font-size: 8.5pt; color: var(--muted); }
+      .doc-notes p { margin: 0 0 2px; }
+      .doc-notes { margin-bottom: 10px; }
+
+      h2.section { font-size: 9pt; text-transform: uppercase; letter-spacing: .12em; font-weight: 800; margin: 20px 0 8px; padding: 5px 8px; background: var(--soft); border-left: 3px solid #000; break-after: avoid; }
+      h3 { font-size: 11pt; margin: 0 0 4px; }
+      .pre { white-space: pre-line; }
+      .small { font-size: 9pt; }
+      .info { margin: 8px 0 12px; break-inside: avoid; }
+      .info .pre { color: #1f2937; }
+
+      .q { margin: 0 0 14px; break-inside: avoid; }
+      .stem-row { display: flex; gap: 6px; align-items: flex-start; }
+      .qnum { font-weight: 700; min-width: 2.2em; flex: none; font-variant-numeric: tabular-nums; }
+      .qbody { flex: 1; min-width: 0; }
+      .qline .qtext, .stem .qtext { display: inline; font-weight: 600; }
+      .stem .qtext { font-weight: 500; }
+      .qtext p { margin: 0; }
+      .req { font-weight: 700; }
+      .instr { font-size: 9pt; color: var(--muted); margin: 0 0 3px 2.6em; font-style: italic; }
+      .hint { font-size: 9pt; color: var(--muted); }
+      .logic { font-size: 8.5pt; color: var(--muted); font-style: italic; }
+      body.hide-logic .logic { display: none; }
+
+      .opts { list-style: none; margin: 6px 0 0; padding: 0; columns: var(--cols, 1); column-gap: 18px; }
+      .opts li { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; break-inside: avoid; }
+      .box { display: inline-block; width: 11px; height: 11px; border: 1.3px solid #000; border-radius: 50%; flex: none; position: relative; top: 1px; }
+      .box.sq { border-radius: 2px; }
+      .rank { display: inline-block; width: 22px; height: 14px; border-bottom: 1.3px solid #000; flex: none; }
+      .line { display: block; border-bottom: 1px solid #9ca3af; height: 22px; }
+      .line.short { display: inline-block; width: 45%; height: 14px; vertical-align: baseline; }
+      .numline { display: flex; gap: 8px; align-items: flex-end; margin-top: 4px; flex-wrap: wrap; }
+      .line.num { display: inline-block; width: 70px; }
+      .followup { margin: 4px 0 0 19px; font-size: 9.5pt; }
+      .slider { display: flex; gap: 10px; align-items: center; margin: 10px 0 2px; font-size: 9pt; }
+      .slider .track { flex: 1; height: 0; border-top: 1.5px solid #000; position: relative; }
+      .slider .track::before, .slider .track::after { content: ""; position: absolute; top: -5px; height: 8px; border-left: 1.5px solid #000; }
+      .slider .track::before { left: 0; } .slider .track::after { right: 0; }
+
+      .matrix { width: 100%; border-collapse: collapse; margin: 4px 0 16px; table-layout: fixed; }
+      .matrix thead { display: table-header-group; }
+      .matrix th { font-size: 8pt; font-weight: 600; line-height: 1.2; padding: 4px 2px 6px; vertical-align: bottom; text-align: center; border-bottom: 1.5px solid #000; overflow-wrap: anywhere; hyphens: auto; }
+      .matrix th:first-child { width: 46%; }
+      .matrix.narrow th:first-child { width: 38%; }
+      .matrix td { padding: 6px 2px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+      .matrix td.stem { text-align: left; padding-right: 8px; }
+      .matrix tr { break-inside: avoid; }
+      .matrix tbody tr:nth-child(even) td { background: #fafafa; }
+
+      .task { margin: 6px 0 14px; padding: 8px 10px; border: 1px dashed #9ca3af; border-radius: 6px; break-inside: avoid; }
+      .task-title { font-weight: 700; }
+      .end { margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 9.5pt; }
+      .end .q, .end .center { font-weight: 700; color: #000; }
+
+      code { font-family: ui-monospace, Menlo, monospace; font-size: 7.5pt; color: var(--muted); }
+      .show-ids, .show-codes { display: none; }
+      body.show-ids-on .show-ids { display: inline; }
+      body.show-codes-on .show-codes { display: inline; }
+      .code { font-size: 7.5pt; color: var(--muted); margin-left: 4px; }
+      .matrix th .code { display: none; }
+      body.show-codes-on .matrix th .code { display: block; margin: 2px 0 0; }
+      .opts li .code { margin-left: auto; }
+
+      @page { size: A4; margin: 16mm 14mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Inter, sans-serif; color: #6b7280; } }
+      @media print {
+        body { background: #fff; }
+        .bar, #status { display: none !important; }
+        #doc { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+        .matrix tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        h2.section { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <a class="brand" href="builder.html">🐍 samplux <span style="font-weight:500;color:#6b7280">/ versión imprimible</span></a>
+      <div class="opts-row">
+        <label><input type="checkbox" id="opt-logic" checked /> notas de lógica</label>
+        <label><input type="checkbox" id="opt-codes" /> códigos de respuesta</label>
+        <label><input type="checkbox" id="opt-ids" /> nombres de variable</label>
+      </div>
+      <button id="printBtn" type="button">Imprimir / guardar PDF</button>
+    </div>
+    <p id="status">Cargando encuesta…</p>
+    <article id="doc"></article>
+    <script type="module" src="js/print.js"></script>
+  </body>
+</html>

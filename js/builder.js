@@ -1060,6 +1060,19 @@ previewBtn.addEventListener('click', () => {
   getPreviewApp().previewSurvey(draft);
 });
 
+// Printable questionnaire: hand the current draft (unsaved edits included) to print.html.
+el('printBtn').addEventListener('click', () => {
+  if (!currentSurvey) return;
+  const id = currentSurvey.id || '__draft__';
+  try {
+    localStorage.setItem(`samplux:print:${id}`, JSON.stringify(currentSurvey));
+  } catch {
+    alert('No se pudo preparar la versión imprimible (almacenamiento del navegador lleno o bloqueado).');
+    return;
+  }
+  window.open(`print.html?survey=${encodeURIComponent(id)}&draft=1`, '_blank');
+});
+
 closePreviewBtn.addEventListener('click', () => {
   if (previewApp && previewApp.stop) previewApp.stop();
   previewOverlay.classList.remove('visible');

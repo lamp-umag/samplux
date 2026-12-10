@@ -35,7 +35,7 @@ export async function fetchSurveyDefinition(meta) {
 }
 
 // Minimal extends resolution: merge items + optionSets + settings + remove/relocate rules.
-async function resolveSurveyExtends(raw) {
+export async function resolveSurveyExtends(raw) {
   if (!raw || typeof raw !== 'object' || !raw.extends) return raw;
   const baseFile = typeof raw.extends === 'string'
     ? raw.extends

@@ -46,6 +46,8 @@
       .tagline { font-size: 11px; color: var(--muted); margin-top: 2px; }
       .nav-link { font-size: 12px; color: var(--muted); text-decoration: none; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 999px; transition: all .15s ease; }
       .nav-link:hover { color: var(--foreground); border-color: var(--foreground); }
+      .header-nav { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .nav-link { white-space: nowrap; flex: none; }
       main { max-width: 1040px; margin: 0 auto; padding: 16px 12px 56px; }
       .card { background: var(--surface-soft); border-radius: 14px; padding: 18px; border: 1px solid var(--border); }
       .card + .card { margin-top: 12px; }
@@ -73,6 +75,7 @@
         background: #fff; color: var(--foreground); font-size: 13px; font-family: inherit; font-weight: 500;
       }
       .select:disabled, .input:disabled { opacity: .45; }
+      .select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
       .mt-8 { margin-top: 8px; } .mt-16 { margin-top: 16px; }
       code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); color: var(--foreground); }
 
@@ -198,6 +201,12 @@
         .card { padding: 14px; border-radius: 12px; }
         .tx-list { max-height: 60vh; }
         header .nav-link.hide-sm, header .tagline { display: none; }
+        /* header: brand + account on top, links in one row that scrolls sideways instead of widening the page */
+        header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+        .header-nav { flex: 1 1 100%; order: 2; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+        .header-nav::-webkit-scrollbar { display: none; }
+        .header-nav #userChip { order: -1; }
+        #surveySelect { width: 100%; }
         #userEmail { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* stack long option labels above their bar instead of truncating them */
         .sc-bar-row { grid-template-columns: 1fr 62px; row-gap: 3px; margin: 8px 0; }
@@ -211,7 +220,7 @@
         <a class="brand" href="index.html">🐍 samplux</a>
         <div class="tagline">Admin · estadísticas, respuestas y casos</div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div class="header-nav">
         <div id="userChip" class="chip hidden" title="Cerrar sesión"><span class="status-dot" id="userStatusDot"></span><span id="userEmail"></span></div>
         <a class="nav-link" href="editor.html">editor</a>
         <a class="nav-link" href="builder.html">constructor</a>
