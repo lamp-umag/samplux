@@ -1,4 +1,4 @@
-# App Android C++17 Lab & Field (`android/` · `downloads/samplux-lab.apk`)
+# App Android C++17 Lab & Field (`android/` · release `android-latest`)
 
 Aplicación nativa Android + motor **C++17 NDK (`libsamplux_lab.so`)** para **Modo Encuestador en terreno**, **Modo Laboratorio (120 Hz + Kiosk)** y **monitoreo en Tablet / Teléfono**.
 
@@ -6,7 +6,8 @@ Aplicación nativa Android + motor **C++17 NDK (`libsamplux_lab.so`)** para **Mo
 
 Sin pasar por Google Play, abre desde cualquier tablet o teléfono Android:
 
-- **URL directa del APK:** `https://lamp-umag.github.io/samplux/downloads/samplux-lab.apk`
+- **URL directa del APK:** `https://github.com/lamp-umag/samplux/releases/download/android-latest/samplux-lab.apk`
+  (la compila GitHub Actions con la web actual en cada push a `main`; ver §4)
 - O entra a `https://lamp-umag.github.io/samplux/encuestador.html` y toca **`📲 Descargar app Android (C++17 Lab & Terreno, .apk)`**.
 
 ---
@@ -76,8 +77,18 @@ cmake -S android/native/tests -B android/native/build
 cmake --build android/native/build
 ctest --test-dir android/native/build --output-on-failure
 
-# 3. Compilar el APK y actualizar downloads/samplux-lab.apk
-cd android
-JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21.0.13+9.0.LTS ./gradlew assembleRelease
-cp app/build/outputs/apk/release/app-release.apk ../downloads/samplux-lab.apk
+# 3. (opcional) Compilar el APK en tu computador — requiere JDK 21 + Android SDK + NDK 27.2.12479018
+cd android && ./gradlew assembleRelease     # sale firmado con TU clave de depuración: solo para probar
 ```
+
+### APK oficial: lo compila GitHub (`.github/workflows/android.yml`)
+- **Cuándo:** en cada push a `main` que toque la web (`*.html`, `js/`, `css/`, `surveys/`, `sw.js`) o `android/`,
+  o a mano en GitHub → Actions → «Android APK» → *Run workflow*. Tarda ~10–15 min.
+- **Dónde queda:** release `android-latest` → `samplux-lab.apk` (el enlace de arriba no cambia).
+  El APK lleva **dentro una copia de la web**: por eso hay que recompilarlo cuando cambia la web
+  (ej. si cambian las reglas de Firestore y la web se adapta, un APK viejo deja de cargar encuestas).
+- **Firma:** una sola clave del laboratorio, guardada como secretos del repo (`SAMPLUX_KEYSTORE_B64`,
+  `SAMPLUX_KEYSTORE_PASSWORD`). Así cada APK nuevo se instala **encima** del anterior y conserva los
+  casos pendientes del dispositivo. Se crea una sola vez con `bash scripts/android-signing-key.sh`
+  (respaldo en `~/.samplux-signing/`: guárdalo). Sin esos secretos el workflow falla a propósito.
+- **Versión:** `versionCode` = número de build + 1 (siempre sube, requisito de Android para actualizar).

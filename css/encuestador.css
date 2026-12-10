@@ -142,3 +142,10 @@ body.enc[data-layout="vertical"][data-cards="deck"] .enc-card:not(.active) { dis
 body.enc[data-layout="vertical"][data-cards="deck"] .enc-card:first-child { margin-top: 0; }
 body.enc[data-layout="vertical"][data-cards="deck"] .enc-card.active { margin: calc(var(--enc-gap) + 6px) 0; }
 body.enc[data-layout="vertical"][data-cards="deck"] .enc-card:not(.active) .enc-card-head .tag { display: inline; }
+
+/* "add a survey by code or link" (unlisted surveys; the Android app has no address bar) */
+.enc-add { margin: -6px 0 16px; }
+.enc-add summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.enc-add-row { display: flex; gap: 8px; margin-top: 8px; }
+.enc-add-row input { flex: 1; min-width: 0; margin: 0; }
+.enc-add-row .btn { flex: none; }

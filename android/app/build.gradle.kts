@@ -22,6 +22,11 @@ tasks.named("preBuild") {
     dependsOn(syncWebAssets)
 }
 
+// CI (.github/workflows/android.yml) passes a growing build number and the lab's signing key.
+// Locally neither is set: versionCode 1 and the machine's debug key, as before.
+val ciVersionCode: Int? = System.getenv("SAMPLUX_VERSION_CODE")?.toIntOrNull()
+val releaseKeystore: String? = System.getenv("SAMPLUX_KEYSTORE")?.takeIf { file(it).exists() }
+
 android {
     namespace = "cl.umag.lamp.samplux"
     compileSdk = 35
@@ -31,8 +36,8 @@ android {
         applicationId = "cl.umag.lamp.samplux"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0-lab"
+        versionCode = ciVersionCode ?: 1
+        versionName = "0.2.${ciVersionCode ?: 0}-lab"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             cmake {
@@ -54,10 +59,23 @@ android {
         prefab = true
     }
 
+    signingConfigs {
+        // One stable key, so a new APK installs OVER the old one (keeping unsent cases on the device).
+        if (releaseKeystore != null) {
+            create("lab") {
+                storeFile = file(releaseKeystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("SAMPLUX_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SAMPLUX_KEY_ALIAS") ?: "samplux"
+                keyPassword = System.getenv("SAMPLUX_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("lab") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -473,6 +473,9 @@ async function showSetup() {
     : fromCache ? 'Sin conexión: se usan las encuestas guardadas en este dispositivo.' : '';
   $('sStart').disabled = !list.length;
 
+  $('sAdd').onclick = () => addSurveyByCode();
+  $('sCode').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addSurveyByCode(); } };
+
   $('sStart').onclick = () => {
     const who = $('sWho').value.trim();
     if (!who) { $('sMsg').textContent = 'Escribe tu código o nombre: queda registrado con cada caso.'; $('sWho').focus(); return; }
@@ -488,6 +491,28 @@ async function showSetup() {
     $('encBar').querySelectorAll('#barMissing,#barCase,#layoutToggle,#styleToggle,#barExit').forEach(n => { n.style.display = ''; });
     newCase();
   };
+}
+
+// Unlisted surveys reach a device by link (?survey=<id>). The Android app has no address bar,
+// so the id — or the whole link — can also be typed here. Only published surveys load.
+function surveyIdFrom(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  try { const u = new URL(t); const id = u.searchParams.get('survey'); if (id) return id; } catch { /* not a link */ }
+  return t;
+}
+async function addSurveyByCode() {
+  const id = surveyIdFrom($('sCode').value);
+  const msg = $('sAddMsg');
+  if (!/^[\w.-]{1,120}$/.test(id)) { msg.textContent = 'Escribe el código de la encuesta (o pega su enlace).'; return; }
+  msg.textContent = 'Buscando…';
+  writeJson(LS_LINKED, [...new Set([...readJson(LS_LINKED, []), id])]);
+  session.surveyId = id;                 // pre-selects it in the list once loaded
+  await showSetup();
+  const found = [...$('sSurvey').options].some(o => o.value === id);
+  $('sAddBox').open = !found;
+  $('sAddMsg').textContent = found ? '' : `No se encontró una encuesta publicada con el código «${id}». Revisa el código y que tengas internet.`;
+  if (found) $('sCode').value = '';
 }
 
 $('barExit').onclick = () => {

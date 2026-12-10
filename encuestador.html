@@ -39,6 +39,14 @@
 
       <label class="enc-label" for="sSurvey">Encuesta</label>
       <select id="sSurvey" class="enc-input"></select>
+      <details id="sAddBox" class="enc-add">
+        <summary class="tiny">¿No aparece tu encuesta? Agrégala con su código o enlace</summary>
+        <div class="enc-add-row">
+          <input id="sCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="código o enlace de la encuesta" />
+          <button id="sAdd" type="button" class="btn secondary">Agregar</button>
+        </div>
+        <p id="sAddMsg" class="tiny"></p>
+      </details>
 
       <label class="enc-label" for="sWho">Tu código o nombre</label>
       <input id="sWho" type="text" maxlength="60" autocomplete="off" placeholder="Por ejemplo: ENC-03" />
@@ -57,7 +65,7 @@
         <button data-cards="compact">▭ Compactas</button>
         <button data-cards="deck">▤ Completas superpuestas</button>
       </div>
-      <p class="tiny" style="margin:-10px 0 18px">¿Quieres ajustar el aspecto? <a href="encuestador-lab.html">Abre el laboratorio</a> · <a href="downloads/samplux-lab.apk" download>📲 Descargar app Android (C++17 Lab &amp; Terreno, .apk)</a></p>
+      <p class="tiny" style="margin:-10px 0 18px">¿Quieres ajustar el aspecto? <a href="encuestador-lab.html">Abre el laboratorio</a> · <a href="https://github.com/lamp-umag/samplux/releases/download/android-latest/samplux-lab.apk">📲 Descargar app Android (C++17 Lab &amp; Terreno, .apk)</a></p>
 
       <p class="tiny" style="margin:-10px 0 18px">¿Te equivocaste en un caso ya subido? <a href="editor.html">Corrígelo en el editor</a> (requiere iniciar sesión).</p>
 

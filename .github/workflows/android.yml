@@ -1,0 +1,82 @@
+# Builds the Android app (android/) with the CURRENT web code and publishes it as the
+# "android-latest" release: https://github.com/lamp-umag/samplux/releases/download/android-latest/samplux-lab.apk
+# Runs on every push to main that touches the web app or android/, or by hand (Actions → Run workflow).
+# Signing: one stable lab key from the repo secrets (scripts/android-signing-key.sh), so each new
+# APK installs over the previous one and keeps the cases still waiting on the device.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.html'
+      - 'sw.js'
+      - 'css/**'
+      - 'js/**'
+      - 'surveys/**'
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SAMPLUX_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SAMPLUX_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos SAMPLUX_KEYSTORE_B64 / SAMPLUX_KEYSTORE_PASSWORD. Corre scripts/android-signing-key.sh una vez (docs/ANDROID-LAB.md)."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/samplux.p12"
+          echo "SAMPLUX_KEYSTORE=$RUNNER_TEMP/samplux.p12" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK, NDK and CMake
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: android
+        env:
+          SAMPLUX_KEYSTORE_PASSWORD: ${{ secrets.SAMPLUX_KEYSTORE_PASSWORD }}
+        run: |
+          export SAMPLUX_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))   # the hand-built APK was 1
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/samplux-lab.apk"
+
+      - name: Check signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs samplux-lab.apk | tee signer.txt
+          if grep -q "CN=Android Debug" signer.txt; then echo "::error::El APK quedó firmado con la clave de depuración."; exit 1; fi
+
+      - name: Publish release android-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="App Android de samplux (Lab & Terreno), compilada automáticamente con la web del commit ${GITHUB_SHA::7} (build $((GITHUB_RUN_NUMBER + 1)))."
+          if ! gh release view android-latest > /dev/null 2>&1; then
+            gh release create android-latest --title "App Android (última versión)" --notes "$notes" --latest=false
+          fi
+          gh release upload android-latest samplux-lab.apk --clobber
+          gh release edit android-latest --notes "$notes"
