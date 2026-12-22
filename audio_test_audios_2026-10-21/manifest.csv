@@ -1,0 +1,6 @@
+﻿filename,surveyId,responseId,itemId,mime,bytes,durationMs,serverCode,excludedFromExport
+audio_test__4t5tKv86wjxBzwWBtyOP__largo_voz.webm,audio_test,4t5tKv86wjxBzwWBtyOP,largo_voz,audio/webm; codecs=opus,28700,4642,,0
+audio_test__hcuHdDykM9r5TQMasdYC__largo_voz.webm,audio_test,hcuHdDykM9r5TQMasdYC,largo_voz,audio/webm;codecs=opus,18362,6836,,0
+audio_test__J7waGl10S3sjBySZwQfX__largo_voz.webm,audio_test,J7waGl10S3sjBySZwQfX,largo_voz,audio/webm;codecs=opus,17616,6799,,0
+audio_test__ngJjPz5EcZH3GibzDBcZ__largo_voz.webm,audio_test,ngJjPz5EcZH3GibzDBcZ,largo_voz,audio/webm;codecs=opus,22385,8758,,0
+audio_test__U6eqs4yUlbpqDh3EQETc__largo_voz.webm,audio_test,U6eqs4yUlbpqDh3EQETc,largo_voz,audio/webm;codecs=opus,26568,9405,,0

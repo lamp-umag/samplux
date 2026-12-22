@@ -216,7 +216,7 @@
       "id": "p05_encuentro_carreras",
       "type": "text",
       "section": "A · Patio techado",
-      "prompt": "¿Qué haría del patio un lugar de encuentro entre carreras?",
+      "prompt": "¿Qué crees haría que este patio sea un lugar de encuentro entre carreras?",
       "placeholder": "Escribe aquí…",
       "long": true,
       "maxLength": 2000
@@ -231,7 +231,7 @@
       "id": "p06_salas_usadas",
       "type": "text",
       "section": "B · Salas de clases",
-      "prompt": "¿Qué salas utiliza habitualmente?",
+      "prompt": "¿Qué salas del edificio de Humanidades utiliza habitualmente?",
       "placeholder": "Escribe aquí…"
     },
     {
@@ -239,7 +239,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Iluminación natural"
     },
     {
@@ -247,7 +247,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Iluminación artificial"
     },
     {
@@ -255,7 +255,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Acústica"
     },
     {
@@ -263,7 +263,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Ventilación"
     },
     {
@@ -271,7 +271,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Capacidad respecto del curso"
     },
     {
@@ -279,7 +279,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Estado del mobiliario"
     },
     {
@@ -287,7 +287,7 @@
       "type": "eval_5",
       "scale": "p07_condiciones_salas",
       "section": "B · Salas de clases",
-      "instruction": "Evalúe cada aspecto según su experiencia.",
+      "instruction": "Evalúe las condiciones de las salas del edificio de Humanidades.",
       "prompt": "Conectividad (wifi y enchufes)"
     },
     {
@@ -295,7 +295,7 @@
       "type": "multi_choice",
       "section": "B · Salas de clases",
       "instruction": "Puedes marcar varias.",
-      "prompt": "Metodologías que aplica o quisiera aplicar",
+      "prompt": "Metodologías educativas que aplica o quisiera aplicar",
       "options": [
         {
           "code": 1,
