@@ -6,6 +6,7 @@
 #include <oboe/Oboe.h>
 
 #include <atomic>
+#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <memory>
@@ -27,6 +28,12 @@ AmbientNoiseMeter g_noise_meter;
 std::atomic<float> g_latest_ax{0.0f}, g_latest_ay{0.0f}, g_latest_az{9.80665f};
 std::atomic<float> g_latest_gx{0.0f}, g_latest_gy{0.0f}, g_latest_gz{0.0f};
 std::atomic<float> g_latest_lux{-1.0f};
+std::atomic<float> g_latest_pressure_hpa{-1.0f};
+std::atomic<float> g_latest_proximity_cm{-1.0f};
+std::atomic<float> g_latest_mx{0.0f}, g_latest_my{0.0f}, g_latest_mz{0.0f};
+std::atomic<bool> g_has_mag{false};
+std::atomic<bool> g_has_pressure{false};
+std::atomic<bool> g_has_proximity{false};
 
 std::atomic<int64_t> g_handoff_start_ns{0};
 std::atomic<int> g_handoff_count{0};
@@ -70,6 +77,13 @@ private:
         const ASensor* accel = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_ACCELEROMETER);
         const ASensor* gyro  = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_GYROSCOPE);
         const ASensor* light = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_LIGHT);
+        const ASensor* mag   = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_MAGNETIC_FIELD);
+        const ASensor* baro  = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_PRESSURE);
+        const ASensor* prox  = ASensorManager_getDefaultSensor(mgr, ASENSOR_TYPE_PROXIMITY);
+
+        g_has_mag.store(mag != nullptr, std::memory_order_relaxed);
+        g_has_pressure.store(baro != nullptr, std::memory_order_relaxed);
+        g_has_proximity.store(prox != nullptr, std::memory_order_relaxed);
 
         ASensorEventQueue* queue = ASensorManager_createEventQueue(mgr, looper, 1, nullptr, nullptr);
         if (!queue) {
@@ -89,9 +103,22 @@ private:
             ASensorEventQueue_enableSensor(queue, light);
             ASensorEventQueue_setEventRate(queue, light, 100'000);
         }
+        if (mag) {
+            ASensorEventQueue_enableSensor(queue, mag);
+            ASensorEventQueue_setEventRate(queue, mag, 50'000);
+        }
+        if (baro) {
+            ASensorEventQueue_enableSensor(queue, baro);
+            ASensorEventQueue_setEventRate(queue, baro, 200'000);
+        }
+        if (prox) {
+            ASensorEventQueue_enableSensor(queue, prox);
+            ASensorEventQueue_setEventRate(queue, prox, 200'000);
+        }
 
-        LOGI("NDK 400Hz ASensorEventQueue started (accel=%d, gyro=%d, light=%d)",
-             accel != nullptr, gyro != nullptr, light != nullptr);
+        LOGI("NDK 400Hz ASensorEventQueue started (accel=%d, gyro=%d, light=%d, mag=%d, baro=%d, prox=%d)",
+             accel != nullptr, gyro != nullptr, light != nullptr,
+             mag != nullptr, baro != nullptr, prox != nullptr);
 
         while (running_.load(std::memory_order_relaxed)) {
             ALooper_pollOnce(20, nullptr, nullptr, nullptr);
@@ -116,6 +143,14 @@ private:
                     g_latest_gz.store(ev.vector.z, std::memory_order_relaxed);
                 } else if (ev.type == ASENSOR_TYPE_LIGHT) {
                     g_latest_lux.store(ev.light, std::memory_order_relaxed);
+                } else if (ev.type == ASENSOR_TYPE_MAGNETIC_FIELD) {
+                    g_latest_mx.store(ev.data[0], std::memory_order_relaxed);
+                    g_latest_my.store(ev.data[1], std::memory_order_relaxed);
+                    g_latest_mz.store(ev.data[2], std::memory_order_relaxed);
+                } else if (ev.type == ASENSOR_TYPE_PRESSURE) {
+                    g_latest_pressure_hpa.store(ev.data[0], std::memory_order_relaxed);
+                } else if (ev.type == ASENSOR_TYPE_PROXIMITY) {
+                    g_latest_proximity_cm.store(ev.data[0], std::memory_order_relaxed);
                 }
             }
         }
@@ -123,6 +158,9 @@ private:
         if (accel) ASensorEventQueue_disableSensor(queue, accel);
         if (gyro)  ASensorEventQueue_disableSensor(queue, gyro);
         if (light) ASensorEventQueue_disableSensor(queue, light);
+        if (mag)   ASensorEventQueue_disableSensor(queue, mag);
+        if (baro)  ASensorEventQueue_disableSensor(queue, baro);
+        if (prox)  ASensorEventQueue_disableSensor(queue, prox);
         ASensorManager_destroyEventQueue(mgr, queue);
     }
 
@@ -274,6 +312,44 @@ Java_cl_umag_lamp_samplux_NativeLabEngine_nativeGetEnvironmentSnapshotJson(
     jint battery_pct,
     jfloat battery_temp_c
 ) {
+    float ax = g_latest_ax.load(std::memory_order_relaxed);
+    float ay = g_latest_ay.load(std::memory_order_relaxed);
+    float az = g_latest_az.load(std::memory_order_relaxed);
+    float gx = g_latest_gx.load(std::memory_order_relaxed);
+    float gy = g_latest_gy.load(std::memory_order_relaxed);
+    float gz = g_latest_gz.load(std::memory_order_relaxed);
+    float mx = g_latest_mx.load(std::memory_order_relaxed);
+    float my = g_latest_my.load(std::memory_order_relaxed);
+    float mz = g_latest_mz.load(std::memory_order_relaxed);
+    float pressure = g_latest_pressure_hpa.load(std::memory_order_relaxed);
+    float prox = g_latest_proximity_cm.load(std::memory_order_relaxed);
+    bool has_mag = g_has_mag.load(std::memory_order_relaxed);
+    bool has_pressure = g_has_pressure.load(std::memory_order_relaxed);
+    bool has_proximity = g_has_proximity.load(std::memory_order_relaxed);
+
+    double pitch_deg = std::atan2(static_cast<double>(ay), std::sqrt(static_cast<double>(ax * ax + az * az))) * 57.2957795;
+    double roll_deg  = std::atan2(static_cast<double>(-ax), static_cast<double>(az)) * 57.2957795;
+    double accel_norm_g = std::sqrt(static_cast<double>(ax * ax + ay * ay + az * az)) / 9.80665;
+    double mag_ut = has_mag ? std::sqrt(static_cast<double>(mx * mx + my * my + mz * mz)) : -1.0;
+    double compass_deg = -1.0;
+    if (has_mag && mag_ut > 0.1) {
+        double hdg = std::atan2(static_cast<double>(mx), static_cast<double>(my)) * 57.2957795;
+        if (hdg < 0.0) hdg += 360.0;
+        compass_deg = hdg;
+    }
+    double baro_alt_m = -9999.0;
+    if (has_pressure && pressure > 200.0f && pressure < 1200.0f) {
+        baro_alt_m = 44330.0 * (1.0 - std::pow(static_cast<double>(pressure) / 1013.25, 0.190294957));
+    }
+    const char* posture = "unknown";
+    if (std::fabs(az) > 7.8f && std::fabs(ax) < 4.0f && std::fabs(ay) < 4.0f) {
+        posture = (az > 0.0f) ? "flat_face_up" : "flat_face_down";
+    } else if (std::fabs(ay) > std::fabs(ax)) {
+        posture = "portrait_held";
+    } else {
+        posture = "landscape_held";
+    }
+
     std::ostringstream o;
     o << std::fixed << std::setprecision(2)
       << "{\"engine\":\"cpp17_ndk\""
@@ -284,6 +360,21 @@ Java_cl_umag_lamp_samplux_NativeLabEngine_nativeGetEnvironmentSnapshotJson(
       << ",\"imuSamplesBuffered\":" << g_imu_ring.size()
       << ",\"batteryPct\":" << battery_pct
       << ",\"batteryTempC\":" << battery_temp_c
+      << ",\"accelX\":" << ax << ",\"accelY\":" << ay << ",\"accelZ\":" << az
+      << ",\"gyroX\":" << gx << ",\"gyroY\":" << gy << ",\"gyroZ\":" << gz
+      << ",\"accelNormG\":" << accel_norm_g
+      << ",\"pitchDeg\":" << pitch_deg
+      << ",\"rollDeg\":" << roll_deg
+      << ",\"posture\":\"" << posture << "\""
+      << ",\"hasBarometer\":" << (has_pressure ? "true" : "false")
+      << ",\"pressureHpa\":" << pressure
+      << ",\"baroAltitudeM\":" << baro_alt_m
+      << ",\"hasMagnetometer\":" << (has_mag ? "true" : "false")
+      << ",\"magUt\":" << mag_ut
+      << ",\"compassDeg\":" << compass_deg
+      << ",\"hasProximity\":" << (has_proximity ? "true" : "false")
+      << ",\"proximityCm\":" << prox
+      << ",\"monotonicNowNs\":" << monotonicNowNs()
       << "}";
     return env->NewStringUTF(o.str().c_str());
 }

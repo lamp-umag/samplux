@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>samplux /lab — Admin &amp; Mapa de Recolección</title>
+  <link rel="stylesheet" href="./lab.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    .admin-sources-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .admin-sources-grid { grid-template-columns: 1fr; }
+    }
+    .source-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #fafafa;
+    }
+    .source-box h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .filters-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 900px) {
+      .filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .filters-grid { grid-template-columns: 1fr; }
+    }
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 980px) {
+      .kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .kpi-strip .kpi { padding: 9px 11px; }
+    .kpi-strip .kpi .val { font-size: 17px; }
+    .map-toolbar {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .map-toolbar .ctrl { min-width: 170px; flex: 1 1 170px; }
+    .map-toolbar .check-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .map-toolbar .check-lbl input { width: 16px; height: 16px; accent-color: #0a0a0a; }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      align-items: center;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .legend-swatch {
+      width: 12px; height: 12px; border-radius: 999px;
+      border: 1.5px solid rgba(0,0,0,0.35); display: inline-block; flex: 0 0 auto;
+    }
+    .canvas-hud {
+      position: absolute; top: 10px; right: 10px; z-index: 10;
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    }
+    .canvas-zoom-btn {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-weight: 800; font-size: 15px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .canvas-zoom-btn:hover { background: rgba(30, 41, 59, 0.96); }
+    .canvas-popup {
+      position: absolute; left: 12px; bottom: 12px; z-index: 12;
+      max-width: 320px; background: rgba(255, 255, 255, 0.97); color: var(--ink);
+      border: 1.5px solid var(--ink); border-radius: 12px; padding: 11px 13px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.32); font-size: 12.5px;
+    }
+    .canvas-tooltip {
+      position: absolute; z-index: 11; pointer-events: none;
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
+      padding: 5px 8px; font-size: 11px; white-space: nowrap;
+    }
+    .activate-banner {
+      margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+      border: 1.5px solid #f59e0b; background: #fffbeb;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .btn.highlight-warn {
+      background: #d97706; color: #fff; border-color: #b45309;
+    }
+    .btn.highlight-warn:hover:not(:disabled) { background: #b45309; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--ink); background: #f4f4f5; }
+    .matrix-ok { color: var(--ok); font-weight: 800; }
+    .matrix-no { color: #a1a1aa; }
+    .inspector-section {
+      border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: #fafafa;
+    }
+    .inspector-section h4 {
+      margin: 0 0 8px; font-size: 12px; text-transform: uppercase;
+      letter-spacing: .06em; color: var(--muted); font-weight: 800;
+    }
+    .kv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .kv-item { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+    .kv-item .k { font-size: 10px; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .05em; }
+    .kv-item .v { font-size: 13px; font-weight: 700; margin-top: 2px; word-break: break-word; }
+    .slik-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+    }
+    .slik-svg { width: 100%; height: 84px; display: block; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; }
+    tr.selected-row { background: #eff6ff !important; }
+    .bar-row-wide { grid-template-columns: 170px 1fr 84px; }
+  </style>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" async id="leaflet-script"></script>
+</head>
+<body>
+  <header class="lab-header">
+    <div class="row">
+      <a class="lab-brand" href="./index.html">
+        <span>🐍 samplux /lab</span>
+        <small>Admin &amp; Mapa de Recolección</small>
+      </a>
+    </div>
+    <div class="lab-status-row">
+      <span id="pill-network" class="pill"><span class="dot"></span><span>Verificando…</span></span>
+      <span id="pill-total-runs" class="pill">0 registros</span>
+      <span id="pill-geo-runs" class="pill info">0 con GPS</span>
+      <span id="pill-devices" class="pill">0 dispositivos</span>
+      <a class="btn sm" href="./index.html">← Volver a Field Lab</a>
+    </div>
+  </header>
+
+  <main class="lab-main">
+    <!-- Data Sources & Filters Bar -->
+    <section class="card" aria-label="Fuentes de datos y filtros">
+      <div class="admin-sources-grid">
+        <!-- Local & Multi-Device Files -->
+        <div class="source-box">
+          <h3>
+            <span>💾 Datos Locales &amp; Multi-Dispositivo (.zip / .json)</span>
+            <button id="btn-reload-local" class="btn sm" type="button">↻ Recargar IndexedDB</button>
+          </h3>
+          <div id="import-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Importar archivos ZIP o JSON">
+            <div style="font-weight:700;font-size:13px;">Arrastra aquí archivos <span class="mono">.zip</span> (Data Mule / Android) o <span class="mono">.json</span></div>
+            <div class="small mt-8">Soporta múltiples dispositivos simultáneos y deduplica por <span class="mono">runId</span>.</div>
+            <div class="row mt-8" style="justify-content:center;">
+              <label class="btn sm primary" for="file-import-input">📂 Seleccionar archivos</label>
+              <input id="file-import-input" type="file" multiple accept=".zip,.json" class="hidden" />
+            </div>
+          </div>
+          <div class="between mt-8">
+            <label class="row small" style="cursor:pointer;font-weight:600;color:var(--ink);">
+              <input id="chk-persist-idb" type="checkbox" style="width:16px;height:16px;accent-color:#0a0a0a;" />
+              <span>Guardar también en IndexedDB local</span>
+            </label>
+            <span id="local-import-status" class="small">Cargando IndexedDB…</span>
+          </div>
+        </div>
+
+        <!-- Firebase Source -->
+        <div class="source-box">
+          <h3>
+            <span>☁️ Firebase (<span class="mono">samplux-lamp</span>)</span>
+            <span id="auth-user-chip" class="pill hidden"></span>
+          </h3>
+          <div class="row">
+            <button id="btn-signin" class="btn sm primary" type="button">🔐 Iniciar sesión Google (@umag.cl / admin)</button>
+            <button id="btn-signout" class="btn sm hidden" type="button">Cerrar sesión</button>
+          </div>
+          <div class="row mt-8" style="align-items:flex-end;">
+            <div style="flex:1 1 200px;">
+              <label class="field-lbl" for="select-survey">Encuesta Firestore</label>
+              <select id="select-survey" class="select">
+                <option value="field_lab_v1">field_lab_v1 (Field Lab predeterminada)</option>
+              </select>
+            </div>
+            <button id="btn-fetch-firebase" class="btn sm ok" type="button">☁️ Cargar desde Firebase</button>
+          </div>
+          <div id="activate-survey-banner" class="activate-banner hidden">
+            <div class="small" style="color:#78350f;font-weight:600;">
+              La encuesta <span class="mono">field_lab_v1</span> aún no está publicada en Firestore.
+            </div>
+            <button id="btn-activate-lab-survey" class="btn sm highlight-warn" type="button">
+              ✨ Crear/Activar encuesta field_lab_v1 en Firebase (no listada)
+            </button>
+          </div>
+          <div id="firebase-status" class="small mt-8">Inicia sesión para cargar encuestas desde Firestore (opcional en modo offline).</div>
+        </div>
+      </div>
+
+      <!-- Filters Row -->
+      <div class="filters-grid">
+        <div>
+          <label class="field-lbl" for="filter-device">Dispositivo</label>
+          <select id="filter-device" class="select"><option value="all">Todos</option></select>
+        </div>
+        <div>
+          <label class="field-lbl" for="filter-platform">Plataforma</label>
+          <select id="filter-platform" class="select">
+            <option value="all">Todos</option>
+            <option value="android_apk">Android APK</option>
+            <option value="web">Webapp</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-lbl" for="filter-site">Sitio (Site Tag)</label>
+          <select id="filter-site" class="select"><option value="all">Todos</option></select>
+        </div>
+        <div>
+          <label class="field-lbl" for="filter-condition">Condición</label>
+          <select id="filter-condition" class="select"><option value="all">Todos</option></select>
+        </div>
+        <div>
+          <label class="field-lbl" for="filter-quality">Calidad / Integridad</label>
+          <select id="filter-quality" class="select">
+            <option value="all">Todos</option>
+            <option value="gps_only">Solo con GPS</option>
+            <option value="mock_or_alerts">Mock o alertas</option>
+            <option value="broken_chain">Cadena rota</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Summary Strip -->
+    <section class="kpi-strip" aria-label="Resumen de métricas">
+      <div class="kpi"><div id="kpi-total" class="val">0</div><div class="lbl">Corridas Totales</div></div>
+      <div class="kpi"><div id="kpi-geo" class="val">0</div><div class="lbl">Con GPS</div></div>
+      <div class="kpi"><div id="kpi-devices" class="val">0</div><div class="lbl">Dispositivos</div></div>
+      <div class="kpi"><div id="kpi-acc" class="val">—</div><div class="lbl">Mediana Prec. (m)</div></div>
+      <div class="kpi"><div id="kpi-ttff" class="val">—</div><div class="lbl">Mediana TTFF (ms)</div></div>
+      <div class="kpi"><div id="kpi-alerts" class="val">0</div><div class="lbl">Mock / Alertas</div></div>
+      <div class="kpi"><div id="kpi-chain" class="val">—</div><div class="lbl">Integridad Cadena</div></div>
+      <div class="kpi"><div id="kpi-quality" class="val">—</div><div class="lbl">Calidad Mediana</div></div>
+    </section>
+
+    <!-- 4 Main Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Vistas de administración">
+      <button class="tab-btn active" type="button" role="tab" data-tab="map" aria-selected="true">🗺️ Mapa de Recolección</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="devices" aria-selected="false">📱 Comparativa Multi-Dispositivo</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="records" aria-selected="false">📋 Registros &amp; Inspector</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="integrity" aria-selected="false">🔐 Integridad &amp; Exportación</button>
+    </nav>
+
+    <!-- Tab 1: Mapa de Recolección -->
+    <section id="panel-map" class="tab-panel active" role="tabpanel">
+      <div class="card">
+        <div class="map-toolbar">
+          <div class="ctrl">
+            <label class="field-lbl" for="map-basemap">Mapa base / Modo</label>
+            <select id="map-basemap" class="select">
+              <option value="osm">OpenStreetMap</option>
+              <option value="esri">Satélite (ESRI)</option>
+              <option value="canvas">Canvas Offline (Sin internet)</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <label class="field-lbl" for="map-color-by">Colorear puntos por</label>
+            <select id="map-color-by" class="select">
+              <option value="device">Dispositivo</option>
+              <option value="platform">Plataforma (APK vs Web)</option>
+              <option value="integrity">Integridad / Mock</option>
+              <option value="quality">Calidad (0-100)</option>
+            </select>
+          </div>
+          <label class="check-lbl">
+            <input id="chk-show-accuracy" type="checkbox" checked />
+            <span>Mostrar radios de precisión (accuracyM)</span>
+          </label>
+          <label class="check-lbl">
+            <input id="chk-show-breadcrumbs" type="checkbox" checked />
+            <span>Mostrar recorridos (breadcrumbs)</span>
+          </label>
+          <button id="btn-toggle-canvas" class="btn sm" type="button">📡 Modo Canvas Offline</button>
+          <button id="btn-fit-points" class="btn sm primary" type="button">🎯 Ajustar vista a puntos</button>
+        </div>
+
+        <div id="map-container" class="map-box">
+          <div id="leaflet-map" style="width:100%;height:100%;"></div>
+          <canvas id="offline-canvas" class="map-canvas hidden"></canvas>
+          <div id="canvas-hud" class="canvas-hud hidden">
+            <span id="canvas-mode-pill" class="pill dark">📡 Canvas Offline</span>
+            <button id="btn-canvas-zoom-in" class="canvas-zoom-btn" type="button" title="Acercar">+</button>
+            <button id="btn-canvas-zoom-out" class="canvas-zoom-btn" type="button" title="Alejar">−</button>
+          </div>
+          <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
+          <div id="canvas-popup" class="canvas-popup hidden"></div>
+        </div>
+
+        <div id="map-legend" class="map-legend"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Comparativa Multi-Dispositivo -->
+    <section id="panel-devices" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Resumen por Dispositivo</h2>
+          <span id="devices-summary-note" class="small"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dispositivo</th>
+                <th>Plataforma</th>
+                <th>Modelo / SO</th>
+                <th>N Corridas</th>
+                <th>Con GPS</th>
+                <th>Prec. Med / P95 (m)</th>
+                <th>TTFF Med (ms)</th>
+                <th>Satélites Med</th>
+                <th>Mock</th>
+                <th>RT Med (ms / µs)</th>
+                <th>Calidad Med</th>
+                <th>Cadena</th>
+              </tr>
+            </thead>
+            <tbody id="devices-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Matriz de Capacidades de Sensores</h2>
+          <span class="small">Detectado en al menos una corrida del dispositivo</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dispositivo</th>
+                <th>GNSS</th>
+                <th>Satélites</th>
+                <th>IMU / Postura</th>
+                <th>Barómetro</th>
+                <th>Brújula</th>
+                <th>Proximidad</th>
+                <th>Luz (Lux)</th>
+                <th>Ruido (dBA)</th>
+                <th>Batería / Temp</th>
+                <th>C++17 NDK</th>
+              </tr>
+            </thead>
+            <tbody id="sensor-matrix-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2 mt-12">
+        <div class="card">
+          <h3>Precisión GNSS Mediana por Dispositivo (m — menor es mejor)</h3>
+          <div id="chart-acc-bars"></div>
+        </div>
+        <div class="card">
+          <h3>Tiempo de Reacción (RT) Mediano por Dispositivo (ms)</h3>
+          <div id="chart-rt-bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Registros & Inspector -->
+    <section id="panel-records" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Registros Filtrados</h2>
+          <span class="small">Haz clic en cualquier fila para abrir el Inspector completo</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="createdAt">Fecha / Hora</th>
+                <th class="sortable" data-sort="device">Dispositivo</th>
+                <th class="sortable" data-sort="platform">Plataforma</th>
+                <th class="sortable" data-sort="site">Sitio / Condición</th>
+                <th class="sortable" data-sort="accuracy">GPS (lat/lon + acc)</th>
+                <th class="sortable" data-sort="quality">Calidad</th>
+                <th class="sortable" data-sort="rt">RT (ms)</th>
+                <th class="sortable" data-sort="chainSeq">Cadena Seq / Hash</th>
+                <th class="sortable" data-sort="source">Origen</th>
+              </tr>
+            </thead>
+            <tbody id="records-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Integridad & Exportación -->
+    <section id="panel-integrity" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Verificación de Cadena Criptográfica SHA-256</h2>
+          <span id="chain-global-pill" class="pill">—</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dispositivo</th>
+                <th>Registros</th>
+                <th>Seq Cabeza</th>
+                <th>Hash Cabeza</th>
+                <th>Estado</th>
+                <th>Observaciones / Errores</th>
+              </tr>
+            </thead>
+            <tbody id="chain-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Prueba de Resistencia ante Manipulación (Adversarial)</h2>
+            <p class="sub">Clona la cadena activa (o sintetiza 4 registros si hay menos de 3) y ejecuta 5 ataques sin alterar los datos reales.</p>
+          </div>
+          <button id="btn-run-adversarial" class="btn primary" type="button">🧪 Ejecutar prueba adversaria (5 ataques)</button>
+        </div>
+        <div id="adversarial-summary" class="small">Presiona el botón para auditar la detección de manipulaciones.</div>
+        <div id="adversarial-table-wrap" class="table-wrap mt-8 hidden">
+          <table>
+            <thead>
+              <tr>
+                <th>Ataque</th>
+                <th>Descripción</th>
+                <th>Detectado</th>
+                <th>Hallazgos de <span class="mono">verifyChain</span></th>
+              </tr>
+            </thead>
+            <tbody id="adversarial-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Exportación de Datos Filtrados</h2>
+          <span id="export-count-note" class="small"></span>
+        </div>
+        <div class="row">
+          <button id="btn-export-csv" class="btn" type="button">⬇ Descargar CSV</button>
+          <button id="btn-export-geojson" class="btn" type="button">⬇ Descargar GeoJSON (QGIS / R)</button>
+          <button id="btn-export-json" class="btn" type="button">⬇ Descargar JSON</button>
+          <button id="btn-export-zip" class="btn primary" type="button">📦 Exportar Data Mule (.zip)</button>
+        </div>
+        <div id="export-status" class="small mt-8"></div>
+      </div>
+    </section>
+
+    <!-- Shared Run Inspector Drawer (accessible from Map Popups & Records Table) -->
+    <section id="run-inspector-drawer" class="inspector-drawer hidden" aria-label="Inspector de registro completo"></section>
+  </main>
+
+  <script type="module" src="./js/labAdmin.js"></script>
+</body>
+</html>

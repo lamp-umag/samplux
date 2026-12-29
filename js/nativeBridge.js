@@ -145,3 +145,73 @@ export function mirrorOutboxRemove(responseId) {
   if (!b || typeof b.mirrorOutboxRemove !== 'function') return;
   try { b.mirrorOutboxRemove(String(responseId)); } catch { /* ignore */ }
 }
+
+/**
+ * Full Android device hardware/battery/thermal/network profile (null in browsers).
+ */
+export function getNativeDeviceProfile() {
+  const b = bridge();
+  if (!b || typeof b.getDeviceProfileJson !== 'function') return null;
+  try {
+    const raw = b.getDeviceProfileJson();
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function requestNativeLocationPermission() {
+  const b = bridge();
+  if (!b || typeof b.requestLocationPermission !== 'function') return false;
+  try { b.requestLocationPermission(); return true; } catch { return false; }
+}
+
+export function startNativeGnss(minTimeMs = 1000) {
+  const b = bridge();
+  if (!b || typeof b.startGnssTracking !== 'function') return false;
+  try { return !!b.startGnssTracking(Math.max(500, Number(minTimeMs) || 1000)); } catch { return false; }
+}
+
+export function stopNativeGnss() {
+  const b = bridge();
+  if (!b || typeof b.stopGnssTracking !== 'function') return;
+  try { b.stopGnssTracking(); } catch { /* ignore */ }
+}
+
+export function clearNativeGnssBreadcrumbs() {
+  const b = bridge();
+  if (!b || typeof b.clearGnssBreadcrumbs !== 'function') return;
+  try { b.clearGnssBreadcrumbs(); } catch { /* ignore */ }
+}
+
+export function getNativeGnssSnapshot() {
+  const b = bridge();
+  if (!b || typeof b.getGnssSnapshotJson !== 'function') return null;
+  try {
+    const raw = b.getGnssSnapshotJson();
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getNativeGnssBreadcrumbs() {
+  const b = bridge();
+  if (!b || typeof b.getGnssBreadcrumbsJson !== 'function') return [];
+  try {
+    const raw = b.getGnssBreadcrumbsJson();
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Triggers Android's native Share Sheet for a base64-encoded file (e.g. Data Mule .zip / .json).
+ */
+export function shareNativeFile(filename, mime, base64Content) {
+  const b = bridge();
+  if (!b || typeof b.shareFileBase64 !== 'function') return false;
+  try { return !!b.shareFileBase64(String(filename), String(mime || 'application/octet-stream'), String(base64Content)); } catch { return false; }
+}

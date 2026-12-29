@@ -2,8 +2,8 @@
 // Network first, cache as fallback: online behaviour is unchanged for every page;
 // offline, whatever was fetched before (app shell, Firebase SDK, survey base files)
 // is served from the cache. Registered only by encuestador.html.
-const CACHE = 'samplux-shell-v1';
-const CDN_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const CACHE = 'samplux-shell-v2';
+const CDN_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com'];
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));

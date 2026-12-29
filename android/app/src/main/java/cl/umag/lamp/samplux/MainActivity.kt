@@ -7,11 +7,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.StatFs
+import android.os.SystemClock
+import android.util.Base64
 import android.view.WindowManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -20,6 +27,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,6 +83,7 @@ data class ActiveNativeTask(
 class MainActivity : ComponentActivity() {
 
     private lateinit var outbox: DurableOutbox
+    private lateinit var gnssTracker: NativeGnssTracker
     private var webViewRef: WebView? = null
 
     private var activeTask by mutableStateOf<ActiveNativeTask?>(null)
@@ -86,10 +96,17 @@ class MainActivity : ComponentActivity() {
     private var outboxCount by mutableIntStateOf(0)
     private var displayRefreshHz by mutableStateOf(60f)
 
-    private val micPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) NativeLabEngine.nativeStartAudioProbe()
+    private val runtimePermsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results[Manifest.permission.RECORD_AUDIO] == true) {
+            NativeLabEngine.nativeStartAudioProbe()
+        }
+        if (results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            gnssTracker.startTracking(1500L)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,14 +115,26 @@ class MainActivity : ComponentActivity() {
         requestHighestDisplayRefreshRate()
 
         outbox = DurableOutbox(this)
+        gnssTracker = NativeGnssTracker(this)
         outboxCount = outbox.pendingCount()
 
-        // Start 400Hz C++ NDK IMU & ambient light sensor pump
+        // Start 400Hz C++ NDK IMU, barometer, magnetometer, proximity & ambient light pump
         NativeLabEngine.nativeStartSensors()
+
+        val missingPerms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             NativeLabEngine.nativeStartAudioProbe()
         } else {
-            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            missingPerms.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (gnssTracker.hasLocationPermission()) {
+            gnssTracker.startTracking(2000L)
+        } else {
+            missingPerms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            missingPerms.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (missingPerms.isNotEmpty()) {
+            runtimePermsLauncher.launch(missingPerms.toTypedArray())
         }
 
         setContent {
@@ -230,6 +259,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        gnssTracker.stopTracking()
         NativeLabEngine.nativeStopSensors()
         super.onDestroy()
     }
@@ -293,6 +323,13 @@ class MainActivity : ComponentActivity() {
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread { request.grant(request.resources) }
                 }
+
+                override fun onGeolocationPermissionsShowPrompt(
+                    origin: String,
+                    callback: GeolocationPermissions.Callback
+                ) {
+                    runOnUiThread { callback.invoke(origin, true, false) }
+                }
             }
 
             webViewClient = object : WebViewClient() {
@@ -351,17 +388,135 @@ class MainActivity : ComponentActivity() {
         webViewRef?.evaluateJavascript(script, null)
     }
 
-    private fun readBatteryStats(): Pair<Int, Float> {
-        return try {
+    private fun readBatteryDetails(): JSONObject {
+        val obj = JSONObject()
+        try {
             val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
             val pct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
             val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
             val tempC = if (tempTenths > 0) tempTenths / 10f else -1f
-            pct to tempC
+            val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            val plugLabel = when (plugged) {
+                BatteryManager.BATTERY_PLUGGED_AC -> "ac"
+                BatteryManager.BATTERY_PLUGGED_USB -> "usb"
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
+                else -> "battery"
+            }
+            obj.put("pct", pct)
+            obj.put("tempC", tempC.toDouble())
+            obj.put("voltageMv", voltageMv)
+            obj.put("charging", charging)
+            obj.put("plug", plugLabel)
         } catch (_: Exception) {
-            -1 to -1f
+            obj.put("pct", -1)
+            obj.put("tempC", -1.0)
+        }
+        return obj
+    }
+
+    private fun readBatteryStats(): Pair<Int, Float> {
+        val d = readBatteryDetails()
+        return d.optInt("pct", -1) to d.optDouble("tempC", -1.0).toFloat()
+    }
+
+    private fun buildDeviceProfileJson(): String {
+        val root = JSONObject()
+        try {
+            val bat = readBatteryDetails()
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+
+            val stat = StatFs(filesDir.path)
+            val availStorageMb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024L * 1024L)
+            val totalStorageMb = (stat.blockCountLong * stat.blockSizeLong) / (1024L * 1024L)
+
+            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                when (pm.currentThermalStatus) {
+                    PowerManager.THERMAL_STATUS_NONE -> "NONE"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "LIGHT"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "MODERATE"
+                    PowerManager.THERMAL_STATUS_SEVERE -> "SEVERE"
+                    PowerManager.THERMAL_STATUS_CRITICAL -> "CRITICAL"
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "EMERGENCY"
+                    PowerManager.THERMAL_STATUS_SHUTDOWN -> "SHUTDOWN"
+                    else -> "UNKNOWN"
+                }
+            } else {
+                "UNSUPPORTED"
+            }
+
+            val networkType = try {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+                when {
+                    caps == null -> "none"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "bluetooth"
+                    else -> "other"
+                }
+            } catch (_: Exception) {
+                "unknown"
+            }
+
+            val dm = resources.displayMetrics
+            val pkgInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+
+            root.put("platform", "android_apk")
+            root.put("manufacturer", Build.MANUFACTURER)
+            root.put("brand", Build.BRAND)
+            root.put("model", Build.MODEL)
+            root.put("device", Build.DEVICE)
+            root.put("hardware", Build.HARDWARE)
+            root.put("androidRelease", Build.VERSION.RELEASE)
+            root.put("sdkInt", Build.VERSION.SDK_INT)
+            root.put("abis", Build.SUPPORTED_ABIS.joinToString(","))
+            root.put("totalRamMb", memInfo.totalMem / (1024L * 1024L))
+            root.put("availRamMb", memInfo.availMem / (1024L * 1024L))
+            root.put("lowMemory", memInfo.lowMemory)
+            root.put("availStorageMb", availStorageMb)
+            root.put("totalStorageMb", totalStorageMb)
+            root.put("battery", bat)
+            root.put("thermalStatus", thermalStatus)
+            root.put("networkType", networkType)
+            root.put("displayRefreshHz", displayRefreshHz.toDouble())
+            root.put("screenWidthPx", dm.widthPixels)
+            root.put("screenHeightPx", dm.heightPixels)
+            root.put("densityDpi", dm.densityDpi)
+            root.put("bootElapsedMs", SystemClock.elapsedRealtime())
+            root.put("appVersionName", pkgInfo?.versionName ?: "unknown")
+        } catch (_: Exception) {}
+        return root.toString()
+    }
+
+    private fun shareNativeFilePayload(filename: String, mime: String, base64Content: String): Boolean {
+        return try {
+            val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "samplux-export.bin" }
+            val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+            val outFile = File(exportDir, safeName)
+            val bytes = Base64.decode(base64Content, Base64.DEFAULT)
+            outFile.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", outFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime.ifEmpty { "application/octet-stream" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Samplux Field Lab: $safeName")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Compartir $safeName").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -399,6 +554,57 @@ class MainActivity : ComponentActivity() {
         fun getEnvironmentSnapshotJson(): String {
             val (batPct, batTempC) = readBatteryStats()
             return NativeLabEngine.nativeGetEnvironmentSnapshotJson(displayRefreshHz, batPct, batTempC)
+        }
+
+        @JavascriptInterface
+        fun getDeviceProfileJson(): String {
+            return buildDeviceProfileJson()
+        }
+
+        @JavascriptInterface
+        fun requestLocationPermission() {
+            runOnUiThread {
+                if (!gnssTracker.hasLocationPermission()) {
+                    runtimePermsLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                } else {
+                    gnssTracker.startTracking(1000L)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun startGnssTracking(minTimeMs: Long): Boolean {
+            return gnssTracker.startTracking(minTimeMs)
+        }
+
+        @JavascriptInterface
+        fun stopGnssTracking() {
+            gnssTracker.stopTracking()
+        }
+
+        @JavascriptInterface
+        fun clearGnssBreadcrumbs() {
+            gnssTracker.clearBreadcrumbs()
+        }
+
+        @JavascriptInterface
+        fun getGnssSnapshotJson(): String {
+            return gnssTracker.getGnssSnapshotJson()
+        }
+
+        @JavascriptInterface
+        fun getGnssBreadcrumbsJson(): String {
+            return gnssTracker.getBreadcrumbsJson()
+        }
+
+        @JavascriptInterface
+        fun shareFileBase64(filename: String, mime: String, base64Content: String): Boolean {
+            return shareNativeFilePayload(filename, mime, base64Content)
         }
 
         @JavascriptInterface
@@ -453,6 +659,12 @@ private fun TopCommandBar(
 
         ModePill("Encuestador", currentMode == "encuestador" && !showCppLabBench) {
             onSelectPage("encuestador", "encuestador.html")
+        }
+        ModePill("🧪 Field Lab", currentMode == "field-lab" && !showCppLabBench) {
+            onSelectPage("field-lab", "lab/index.html")
+        }
+        ModePill("🗺️ Lab Mapa", currentMode == "field-admin" && !showCppLabBench) {
+            onSelectPage("field-admin", "lab/admin.html")
         }
         ModePill("Modo Lab (${refreshHz.toInt()}Hz)", currentMode == "lab" && !showCppLabBench) {
             onSelectPage("lab", "encuestador.html")

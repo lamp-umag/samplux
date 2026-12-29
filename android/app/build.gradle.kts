@@ -12,7 +12,8 @@ val syncWebAssets by tasks.registering(Copy::class) {
             "sw.js",
             "css/**",
             "js/**",
-            "surveys/**"
+            "surveys/**",
+            "lab/**"
         )
     }
     into(layout.projectDirectory.dir("src/main/assets/www"))

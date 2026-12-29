@@ -8,7 +8,12 @@ import {
   notifyRespondentHandoff,
   getNativeInterviewerTelemetry,
   getNativeEnvironmentSnapshot,
-  mirrorOutboxEnqueue
+  mirrorOutboxEnqueue,
+  getNativeDeviceProfile,
+  startNativeGnss,
+  getNativeGnssSnapshot,
+  getNativeGnssBreadcrumbs,
+  shareNativeFile
 } from '../js/nativeBridge.js';
 
 test('nextPaint and eventRtMs compute monotonic kernel-timestamp reaction times', async () => {
@@ -34,6 +39,11 @@ test('nativeBridge is a safe no-op in regular browsers when window.SampluxNative
   assert.equal(await runNativeTaskIfAvailable('task_rt', { nTest: 5 }), null);
   assert.equal(getNativeInterviewerTelemetry(), null);
   assert.equal(getNativeEnvironmentSnapshot(), null);
+  assert.equal(getNativeDeviceProfile(), null);
+  assert.equal(startNativeGnss(1000), false);
+  assert.equal(getNativeGnssSnapshot(), null);
+  assert.deepEqual(getNativeGnssBreadcrumbs(), []);
+  assert.equal(shareNativeFile('a.zip', 'application/zip', 'AA=='), false);
   assert.equal(await mirrorOutboxEnqueue({ surveyId: 'demo', responseId: 'r1', entry: {} }), false);
   notifyRespondentHandoff(true, 'q_priv'); // must not throw
 });

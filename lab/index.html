@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://www.gstatic.com; object-src 'none'; base-uri 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>samplux /lab — Field Lab Runner</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%90%8D</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./lab.css" />
+  </head>
+  <body>
+    <header class="lab-header">
+      <a class="lab-brand" href="../" title="Volver a samplux">
+        <span>🐍 samplux <span class="mono">/lab</span></span>
+        <small>Field Lab</small>
+      </a>
+      <div class="lab-status-row">
+        <span id="hdrPlatform" class="pill">🌐 Webapp</span>
+        <span id="hdrOnline" class="pill"><span class="dot"></span> —</span>
+        <span id="hdrCachePill" class="pill ok hidden">✅ Offline listo</span>
+        <button id="btnPrepOffline" type="button" class="btn sm">📥 Preparar caché offline</button>
+        <span id="hdrPending" class="pill">0 en cola</span>
+        <a class="btn sm" href="./admin.html">🗺️ Admin &amp; Mapa →</a>
+      </div>
+    </header>
+
+    <main id="labMain" class="lab-main narrow">
+      <nav class="tabs" role="tablist" aria-label="Secciones de Field Lab">
+        <button type="button" class="tab-btn active" data-tab="runner" role="tab" aria-selected="true">🧪 Prueba de Terreno</button>
+        <button type="button" class="tab-btn" data-tab="sensors" role="tab" aria-selected="false">📡 Sensores en Vivo</button>
+        <button type="button" class="tab-btn" data-tab="sync" role="tab" aria-selected="false">📦 Cola, Sync &amp; Transferencia</button>
+      </nav>
+
+      <!-- ── TAB 1: PRUEBA DE TERRENO ───────────────────────────── -->
+      <section id="tab-runner" class="tab-panel active" role="tabpanel">
+        <!-- Setup View -->
+        <div id="runnerSetup">
+          <div class="card">
+            <div class="card-head">
+              <h2>Contexto del ensayo</h2>
+              <span id="setupDeviceIdBadge" class="pill mono">dev: —</span>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="field-lbl" for="ctxDeviceLabel">Etiqueta de dispositivo</label>
+                <input id="ctxDeviceLabel" class="input" type="text" maxlength="60" placeholder="Ej: Pixel 8 / Tablet UMAG-02" />
+              </div>
+              <div>
+                <label class="field-lbl" for="ctxSurveyId">Encuesta Firebase destino</label>
+                <input id="ctxSurveyId" class="input mono" type="text" maxlength="64" placeholder="field_lab_v1" />
+              </div>
+            </div>
+
+            <div class="mt-12">
+              <label class="field-lbl">Sitio / Entorno</label>
+              <div id="siteChips" class="chips">
+                <button type="button" class="chip-btn" data-val="Sin señal">Sin señal</button>
+                <button type="button" class="chip-btn" data-val="Cielo despejado">Cielo despejado</button>
+                <button type="button" class="chip-btn" data-val="Interior">Interior</button>
+                <button type="button" class="chip-btn" data-val="Obstrucción urbana">Obstrucción urbana</button>
+                <button type="button" class="chip-btn" data-val="En movimiento">En movimiento</button>
+                <button type="button" class="chip-btn" data-val="Frío / viento">Frío / viento</button>
+              </div>
+              <input id="ctxSiteCustom" class="input mt-8" type="text" maxlength="80" placeholder="Otro sitio o detalle personalizado…" />
+            </div>
+
+            <div class="mt-12">
+              <label class="field-lbl">Condición</label>
+              <div id="condChips" class="chips">
+                <button type="button" class="chip-btn" data-val="Atento">Atento</button>
+                <button type="button" class="chip-btn" data-val="Descuidado instruido">Descuidado instruido</button>
+                <button type="button" class="chip-btn" data-val="Sentado">Sentado</button>
+                <button type="button" class="chip-btn" data-val="De pie">De pie</button>
+                <button type="button" class="chip-btn" data-val="Caminando">Caminando</button>
+                <button type="button" class="chip-btn" data-val="Mock GPS">Mock GPS</button>
+              </div>
+              <input id="ctxCondCustom" class="input mt-8" type="text" maxlength="80" placeholder="Otra condición…" />
+            </div>
+
+            <div class="mt-12">
+              <label class="field-lbl" for="ctxNotes">Notas del ensayo (opcional)</label>
+              <input id="ctxNotes" class="input" type="text" maxlength="200" placeholder="Observaciones breves de terreno…" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Módulos seleccionables / saltables</h2>
+              <span class="small">Activa los módulos o ejecuta uno directo</span>
+            </div>
+
+            <div class="mod-list" id="modList">
+              <div class="mod-item on" data-mod="gnss">
+                <input id="chkModGnss" type="checkbox" checked />
+                <div>
+                  <div class="mod-title">🛰️ GNSS &amp; Ubicación</div>
+                  <div class="mod-desc">Captura fix inicial (TTFF), satélites/constelaciones, alerta de ubicación simulada y puntos breadcrumb.</div>
+                </div>
+                <button type="button" class="btn sm" data-solo="gnss">▶ Solo este</button>
+              </div>
+
+              <div class="mod-item on" data-mod="sensors">
+                <input id="chkModSensors" type="checkbox" checked />
+                <div>
+                  <div class="mod-title">📡 Sensores &amp; Postura</div>
+                  <div class="mod-desc">Captura ventana de 4 s de IMU (postura/estabilidad), barómetro, brújula, luz, ruido dBA y batería/térmico.</div>
+                </div>
+                <button type="button" class="btn sm" data-solo="sensors">▶ Solo este</button>
+              </div>
+
+              <div class="mod-item on" data-mod="scale">
+                <input id="chkModScale" type="checkbox" checked />
+                <div>
+                  <div class="mod-title">📝 Escala Breve (Likert + SLIK)</div>
+                  <div class="mod-desc">3 ítems Likert neutrales + 2 ítems deslizadores SLIK con cinética de gesto, latencias y cambios.</div>
+                </div>
+                <button type="button" class="btn sm" data-solo="scale">▶ Solo este</button>
+              </div>
+
+              <div class="mod-item on" data-mod="tasks">
+                <input id="chkModTasks" type="checkbox" checked />
+                <div>
+                  <div class="mod-title">⚡ Tareas Cognitivas</div>
+                  <div class="mod-desc">Micro-batería configurable (RT / Stroop / Go-NoGo; C++17 NDK 120Hz en Android, VSYNC en Web).</div>
+                  <div class="row mt-8">
+                    <label class="pill"><input id="chkTaskRt" type="checkbox" checked /> RT</label>
+                    <label class="pill"><input id="chkTaskStroop" type="checkbox" checked /> Stroop</label>
+                    <label class="pill"><input id="chkTaskGonogo" type="checkbox" checked /> Go/No-Go</label>
+                    <label class="row small" for="selTaskTrials">Ensayos:
+                      <select id="selTaskTrials" class="select" style="width:auto;padding:4px 8px;font-size:12px">
+                        <option value="5">5</option>
+                        <option value="6" selected>6</option>
+                        <option value="8">8</option>
+                        <option value="12">12</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <button type="button" class="btn sm" data-solo="tasks">▶ Solo este</button>
+              </div>
+
+              <div class="mod-item" data-mod="voice_handoff">
+                <input id="chkModVoice" type="checkbox" />
+                <div>
+                  <div class="mod-title">🎙️ Nota de Voz / Texto + Traspaso IMU</div>
+                  <div class="mod-desc">Nota breve, clip de audio local opcional (máx 15 s) y prueba de movimiento de traspaso 🤝 (3 s).</div>
+                </div>
+                <button type="button" class="btn sm" data-solo="voice_handoff">▶ Solo este</button>
+              </div>
+
+              <div class="mod-item" data-mod="stress">
+                <input id="chkModStress" type="checkbox" />
+                <div>
+                  <div class="mod-title">🔥 Estrés Offline (Burst SHA-256)</div>
+                  <div class="mod-desc">Genera registros sintéticos encadenados para probar durabilidad IndexedDB/SQLite y velocidad criptográfica.</div>
+                </div>
+                <button type="button" class="btn sm" data-solo="stress">▶ Solo este</button>
+              </div>
+            </div>
+
+            <button id="btnStartRun" type="button" class="btn primary lg block mt-16">▶ Iniciar prueba de terreno</button>
+          </div>
+        </div>
+
+        <!-- Active Run Stepper -->
+        <div id="runnerActive" class="hidden">
+          <div class="card">
+            <div class="stage-bar">
+              <div class="row">
+                <span id="runStepBadge" class="pill dark">Paso 1 de 4</span>
+                <span id="runParadataPill" class="pill mono">⏱ 0s · 0 miss · 0 tab</span>
+              </div>
+              <div class="row">
+                <button id="btnSkipStep" type="button" class="btn sm">⏭️ Saltar módulo</button>
+                <button id="btnCancelRun" type="button" class="btn sm danger">✖ Cancelar</button>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div id="runProgressFill" class="progress-fill" style="width:0%"></div>
+            </div>
+            <div id="stageBody" class="mt-16"></div>
+          </div>
+        </div>
+
+        <!-- Completion Summary -->
+        <div id="runnerComplete" class="hidden"></div>
+      </section>
+
+      <!-- ── TAB 2: SENSORES EN VIVO ────────────────────────────── -->
+      <section id="tab-sensors" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Diagnóstico de Sensores &amp; GNSS en Vivo</h2>
+              <p class="sub">Monitoreo continuo sin guardar registro en la cola.</p>
+            </div>
+            <div class="row">
+              <button id="btnLiveToggle" type="button" class="btn primary">▶ Iniciar monitoreo en vivo</button>
+              <button id="btnLiveNoiseToggle" type="button" class="btn sm">🎤 Sonda dBA (Web)</button>
+              <button id="btnLiveIosMotion" type="button" class="btn sm hidden">📱 Permiso IMU (iOS)</button>
+            </div>
+          </div>
+          <div id="liveSensorsStatus" class="row small">Estado: detenido.</div>
+        </div>
+
+        <div class="grid-4 mt-12" id="liveKpiGrid">
+          <div class="kpi"><div id="lvLatLon" class="val mono" style="font-size:14px">—</div><div class="lbl">Lat / Lon</div></div>
+          <div class="kpi"><div id="lvAcc" class="val">—</div><div class="lbl">Precisión GNSS</div></div>
+          <div class="kpi"><div id="lvTtff" class="val">—</div><div class="lbl">TTFF</div></div>
+          <div class="kpi"><div id="lvSats" class="val" style="font-size:15px">—</div><div class="lbl">Satélites / Constelación</div></div>
+          <div class="kpi"><div id="lvMock" class="val" style="font-size:16px">—</div><div class="lbl">Flag Mock GPS</div></div>
+          <div class="kpi"><div id="lvPosture" class="val" style="font-size:14px">—</div><div class="lbl">Postura / Pitch · Roll</div></div>
+          <div class="kpi"><div id="lvBaro" class="val" style="font-size:15px">—</div><div class="lbl">Barómetro hPa / Alt</div></div>
+          <div class="kpi"><div id="lvCompass" class="val">—</div><div class="lbl">Brújula (°)</div></div>
+          <div class="kpi"><div id="lvProx" class="val">—</div><div class="lbl">Proximidad</div></div>
+          <div class="kpi"><div id="lvLux" class="val">—</div><div class="lbl">Luz (lux)</div></div>
+          <div class="kpi"><div id="lvDb" class="val">—</div><div class="lbl">Ruido dBA</div></div>
+          <div class="kpi"><div id="lvBat" class="val" style="font-size:15px">—</div><div class="lbl">Batería / Temp / Térmico</div></div>
+          <div class="kpi"><div id="lvHz" class="val">—</div><div class="lbl">Refresco Pantalla</div></div>
+          <div class="kpi"><div id="lvModel" class="val" style="font-size:13px">—</div><div class="lbl">Modelo / OS</div></div>
+          <div class="kpi"><div id="lvNet" class="val" style="font-size:14px">—</div><div class="lbl">Red / Señal</div></div>
+        </div>
+
+        <div class="card mt-12">
+          <div class="card-head">
+            <h3>Snapshot JSON en vivo</h3>
+            <span id="lvUpdatedAt" class="small mono">—</span>
+          </div>
+          <pre id="liveJsonBox" class="code-box">{}</pre>
+        </div>
+      </section>
+
+      <!-- ── TAB 3: COLA, SYNC & TRANSFERENCIA ──────────────────── -->
+      <section id="tab-sync" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Sincronización, Data Mule &amp; Auditoría SHA-256</h2>
+            <span id="syncSummaryPill" class="pill">0 registros locales</span>
+          </div>
+
+          <div class="row">
+            <button id="btnSyncFirebase" type="button" class="btn primary">☁️ Sincronizar pendientes a Firebase</button>
+            <button id="btnExportZip" type="button" class="btn">📦 Exportar Data Mule (.zip)</button>
+            <button id="btnImportPick" type="button" class="btn">📥 Importar (.zip / .json)</button>
+            <input id="fileImportInput" type="file" accept=".zip,.json,application/zip,application/json" class="hidden" />
+            <button id="btnVerifyChain" type="button" class="btn">🔐 Verificar cadena SHA-256</button>
+            <button id="btnTamperTest" type="button" class="btn">🧪 Simular 5 ataques adversarios</button>
+            <button id="btnClearLocal" type="button" class="btn danger sm">🗑️ Limpiar cola</button>
+          </div>
+
+          <div id="syncDropzone" class="dropzone mt-12">
+            Arrastra aquí un archivo <strong>.zip</strong> (Data Mule / Android Outbox) o <strong>.json</strong> para importar y fusionar registros offline.
+          </div>
+
+          <div id="syncBanner" class="mt-12 hidden"></div>
+          <div id="auditResults" class="mt-12 hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Transferencia QR Offline</h3>
+            <span class="small">Paquete compacto (&lt; 450 bytes) entre dispositivos sin red</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="row">
+                <button id="btnGenQr" type="button" class="btn">📱 Generar QR del último registro</button>
+                <button id="btnCopyQrJson" type="button" class="btn sm hidden">📋 Copiar JSON</button>
+              </div>
+              <div id="qrWrap" class="qr-wrap mt-8">
+                <span class="small">Genera un QR para visualizarlo aquí.</span>
+              </div>
+            </div>
+            <div>
+              <label class="field-lbl" for="qrPasteInput">Pegar paquete QR o JSON recibido</label>
+              <textarea id="qrPasteInput" class="textarea mono" placeholder='{"t":"samplux_qr_v1","id":"lab_..."}'></textarea>
+              <button id="btnImportQrText" type="button" class="btn mt-8">📥 Importar paquete QR / JSON pegado</button>
+              <div id="qrImportMsg" class="small mt-8"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Registros locales (IndexedDB)</h3>
+            <button id="btnRefreshRuns" type="button" class="btn sm">↻ Actualizar</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Dispositivo</th>
+                  <th>Sitio / Condición</th>
+                  <th>GPS Acc / Mock</th>
+                  <th>Calidad</th>
+                  <th>Cadena</th>
+                  <th>Sync</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="localRunsTbody">
+                <tr><td colspan="8" class="small">Cargando registros…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fullscreen Cognitive Task Overlay -->
+    <div id="taskOverlay" class="task-overlay hidden" role="dialog" aria-modal="true" aria-label="Tarea cognitiva">
+      <div class="task-overlay-bar">
+        <div class="row">
+          <strong id="taskOverlayTitle">Tarea Cognitiva</strong>
+          <span id="taskOverlayProgress" class="pill dark mono">1 / 1</span>
+        </div>
+        <button id="btnTaskExit" type="button" class="btn sm danger">Salir / Saltar tarea</button>
+      </div>
+      <div id="taskOverlayBody" class="task-overlay-body"></div>
+    </div>
+
+    <script type="module" src="./js/labApp.js"></script>
+  </body>
+</html>
